@@ -20,14 +20,33 @@ interface Participant {
   registered?: boolean | null
 }
 
+interface Level {
+  id: string
+  name: string
+}
+
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 const activities = ref<Activity[]>([])
+const levels = ref<Level[]>([])
 const selectedActivity = ref<Activity | null>(null)
 const participants = ref<Participant[]>([])
 const loading = ref(true)
 const participantsLoading = ref(false)
 const errorMessage = ref('')
 const participantsError = ref('')
+const isCreateModalOpen = ref(false)
+const creatingActivity = ref(false)
+const createActivityError = ref('')
+const levelsLoading = ref(false)
+const levelsError = ref('')
+const newActivity = ref({
+  name: '',
+  description: '',
+  startDate: '',
+  endDate: '',
+  LevelId: '',
+  leaderId: '',
+})
 
 const registeredParticipants = () =>
   participants.value.filter((participant) => participant.registered === true)
@@ -65,6 +84,76 @@ async function loadActivities() {
   }
 }
 
+async function loadLevels() {
+  levelsLoading.value = true
+  levelsError.value = ''
+
+  try {
+    const response = await fetch(`${apiBaseUrl}/level`)
+    if (!response.ok) {
+      throw new Error('Die Stufen konnten nicht geladen werden.')
+    }
+    levels.value = (await response.json()) as Level[]
+  } catch (error) {
+    levelsError.value = error instanceof Error
+      ? error.message
+      : 'Die Stufen konnten nicht geladen werden.'
+  } finally {
+    levelsLoading.value = false
+  }
+}
+
+function openCreateModal() {
+  createActivityError.value = ''
+  isCreateModalOpen.value = true
+}
+
+function closeCreateModal() {
+  if (!creatingActivity.value) {
+    isCreateModalOpen.value = false
+  }
+}
+
+async function createActivity() {
+  createActivityError.value = ''
+  creatingActivity.value = true
+
+  try {
+    const response = await fetch(`${apiBaseUrl}/activity`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...newActivity.value,
+        startDate: new Date(newActivity.value.startDate).toISOString(),
+        endDate: new Date(newActivity.value.endDate).toISOString(),
+      }),
+    })
+
+    if (!response.ok) {
+      throw new Error('Die Aktivität konnte nicht erstellt werden.')
+    }
+
+    newActivity.value = {
+      name: '',
+      description: '',
+      startDate: '',
+      endDate: '',
+      LevelId: '',
+      leaderId: '',
+    }
+    isCreateModalOpen.value = false
+    await loadActivities()
+  } catch (error) {
+    createActivityError.value = error instanceof TypeError
+      ? 'Der Server ist momentan nicht erreichbar.'
+      : error instanceof Error
+        ? error.message
+        : 'Die Aktivität konnte nicht erstellt werden.'
+  } finally {
+    creatingActivity.value = false
+  }
+}
+
 async function selectActivity(activity: Activity) {
   selectedActivity.value = activity
   participants.value = []
@@ -87,6 +176,7 @@ async function selectActivity(activity: Activity) {
 }
 
 loadActivities()
+loadLevels()
 </script>
 
 <template>
@@ -94,7 +184,12 @@ loadActivities()
     <header class="dashboard-header">
       <div>
         <p class="eyebrow">Leiterbereich</p>
-        <h1>Aktivitäten</h1>
+        <div class="dashboard-title">
+          <h1>Aktivitäten</h1>
+          <button type="button" class="create-activity-button" @click="openCreateModal">
+            Neue Aktivität
+          </button>
+        </div>
         <p class="dashboard-intro">Übersicht über laufende Aktivitäten und angemeldete Teilnehmende.</p>
       </div>
       <div class="activity-count">{{ activities.length }} aktiv</div>
@@ -199,6 +294,86 @@ loadActivities()
           <h2>Aktivität auswählen</h2>
           <p>Wählen Sie links eine Aktivität aus, um ihre Teilnehmenden zu sehen.</p>
         </div>
+      </section>
+    </div>
+
+    <div v-if="isCreateModalOpen" class="modal-backdrop" @click.self="closeCreateModal">
+      <section
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-activity-title"
+      >
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Leiterbereich</p>
+            <h2 id="create-activity-title">Neue Aktivität</h2>
+          </div>
+          <button
+            type="button"
+            class="modal-close"
+            aria-label="Dialog schließen"
+            :disabled="creatingActivity"
+            @click="closeCreateModal"
+          >
+            ×
+          </button>
+        </div>
+
+        <form class="activity-form" @submit.prevent="createActivity">
+          <label>
+            Name
+            <input v-model.trim="newActivity.name" required type="text" />
+          </label>
+          <label>
+            Beschreibung
+            <textarea v-model.trim="newActivity.description" required rows="3"></textarea>
+          </label>
+          <div class="date-fields">
+            <label>
+              Beginn
+              <input v-model="newActivity.startDate" required type="datetime-local" />
+            </label>
+            <label>
+              Ende
+              <input v-model="newActivity.endDate" required type="datetime-local" />
+            </label>
+          </div>
+          <div class="date-fields">
+            <label>
+              Stufen
+              <select v-model="newActivity.LevelId" required :disabled="levelsLoading || !!levelsError">
+                <option disabled value="">
+                  {{ levelsLoading ? 'Stufen werden geladen …' : 'Stufe auswählen' }}
+                </option>
+                <option v-for="level in levels" :key="level.id" :value="level.id">
+                  {{ level.name }}
+                </option>
+              </select>
+              <span v-if="levelsError" class="field-error">{{ levelsError }}</span>
+            </label>
+            <label>
+              Leiter-ID
+              <input
+                v-model.trim="newActivity.leaderId"
+                required
+                type="text"
+                placeholder="z. B. a105afe9-d7a2-11f1-8b55-a22e21650415"
+              />
+            </label>
+          </div>
+          <p v-if="createActivityError" class="form-error" role="alert">
+            {{ createActivityError }}
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" :disabled="creatingActivity" @click="closeCreateModal">
+              Abbrechen
+            </button>
+            <button type="submit" class="primary-button" :disabled="creatingActivity">
+              {{ creatingActivity ? 'Wird erstellt …' : 'Aktivität erstellen' }}
+            </button>
+          </div>
+        </form>
       </section>
     </div>
   </main>
