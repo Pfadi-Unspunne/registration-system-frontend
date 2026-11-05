@@ -17,6 +17,218 @@ body {
   min-height: 100vh;
 }
 
+.dashboard-shell {
+  width: min(100%, 76rem);
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.dashboard-header h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.dashboard-intro {
+  margin-top: 0.5rem;
+  color: var(--muted);
+}
+
+.activity-count,
+.participant-count {
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.6rem;
+  background: #d9eee5;
+  color: var(--brand-dark);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.5fr);
+  gap: 1.25rem;
+}
+
+.activity-panel,
+.participant-panel {
+  min-width: 0;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 1rem 2.5rem rgba(23, 107, 82, 0.06);
+}
+
+.activity-panel h2,
+.participant-panel h2 {
+  font-size: 1.2rem;
+}
+
+.activity-list {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.activity-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.activity-item:hover,
+.activity-item.selected {
+  border-color: #82bda5;
+  background: #f0f8f4;
+}
+
+.activity-item-content {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.activity-item-content span,
+.dashboard-participant span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.activity-arrow {
+  color: var(--brand);
+  font-size: 1.25rem;
+}
+
+.dashboard-status,
+.panel-status {
+  padding: 2rem;
+  color: var(--muted);
+}
+
+.dashboard-status {
+  display: flex;
+  justify-content: center;
+}
+
+.dashboard-error {
+  color: #a63d3d;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.activity-description {
+  margin: 1rem 0 1.25rem;
+  color: var(--muted);
+}
+
+.participant-table {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.participant-groups {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.participant-group {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.group-heading h3 {
+  font-size: 0.95rem;
+}
+
+.group-heading span {
+  min-width: 1.5rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.4rem;
+  background: #e8f2ed;
+  color: var(--brand-dark);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.participant-divider {
+  height: 1px;
+  background: var(--border);
+}
+
+.group-empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.muted-avatar {
+  background: #eef1ef;
+  color: var(--muted);
+}
+
+.dashboard-participant {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+}
+
+.dashboard-participant > div:last-child {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.panel-placeholder {
+  display: grid;
+  min-height: 15rem;
+  place-content: center;
+  justify-items: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+.panel-placeholder h2 {
+  margin-top: 0.75rem;
+  color: var(--brand-dark);
+}
+
+.panel-placeholder p {
+  max-width: 20rem;
+  margin-top: 0.4rem;
+}
+
+.placeholder-icon {
+  color: var(--brand);
+  font-size: 2rem;
+}
+
 .page-shell {
   display: grid;
   min-height: 100vh;
