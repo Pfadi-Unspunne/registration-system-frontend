@@ -92,6 +92,12 @@ async function loadRegistrationLink() {
     registrationLink.value.participands.forEach((participant) => {
       participantRegistrationStates.value[participant.id] = participant.registered ?? null
     })
+
+    for (const participant of registrationLink.value.participands) {
+      if (participantRegistrationStates.value[participant.id] === null) {
+        await setParticipantRegistration(participant.id, true)
+      }
+    }
   } catch (error) {
     errorMessage.value =
       error instanceof TypeError
@@ -117,7 +123,7 @@ async function setParticipantRegistration(participantId: string, register: boole
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        registrationLinkId: registrationLink.value.id,
+        activityId: registrationLink.value.activity.id,
         participandId: participantId,
         register,
       }),
