@@ -12,6 +12,10 @@ export default defineConfig(({ mode }) => {
     plugins: [vue(), vueDevTools()],
     server: {
       proxy: {
+        '/login': {
+          target: env.VITE_BACKEND_URL || 'http://localhost:3000',
+          changeOrigin: true,
+        },
         '/registration-link': {
           target: env.VITE_BACKEND_URL || 'http://localhost:3000',
           changeOrigin: true,

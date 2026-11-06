@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { authHeaders, getAuthData } from '../auth'
 
 interface Activity {
   id: string
@@ -45,7 +46,6 @@ const newActivity = ref({
   startDate: '',
   endDate: '',
   LevelId: '',
-  leaderId: '',
 })
 
 const registeredParticipants = () =>
@@ -70,7 +70,9 @@ function formatDate(value: string) {
 
 async function loadActivities() {
   try {
-    const response = await fetch(`${apiBaseUrl}/activity`)
+    const response = await fetch(`${apiBaseUrl}/activity`, {
+      headers: authHeaders(),
+    })
     if (!response.ok) {
       throw new Error('Die Aktivitäten konnten nicht geladen werden.')
     }
@@ -89,7 +91,9 @@ async function loadLevels() {
   levelsError.value = ''
 
   try {
-    const response = await fetch(`${apiBaseUrl}/level`)
+    const response = await fetch(`${apiBaseUrl}/level`, {
+      headers: authHeaders(),
+    })
     if (!response.ok) {
       throw new Error('Die Stufen konnten nicht geladen werden.')
     }
@@ -121,9 +125,13 @@ async function createActivity() {
   try {
     const response = await fetch(`${apiBaseUrl}/activity`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
         ...newActivity.value,
+        leaderId: getAuthData()?.leaderId,
         startDate: new Date(newActivity.value.startDate).toISOString(),
         endDate: new Date(newActivity.value.endDate).toISOString(),
       }),
@@ -139,7 +147,6 @@ async function createActivity() {
       startDate: '',
       endDate: '',
       LevelId: '',
-      leaderId: '',
     }
     isCreateModalOpen.value = false
     await loadActivities()
@@ -161,7 +168,9 @@ async function selectActivity(activity: Activity) {
   participantsLoading.value = true
 
   try {
-    const response = await fetch(`${apiBaseUrl}/activity/${encodeURIComponent(activity.id)}/participands`)
+    const response = await fetch(`${apiBaseUrl}/activity/${encodeURIComponent(activity.id)}/participands`, {
+      headers: authHeaders(),
+    })
     if (!response.ok) {
       throw new Error('Die Teilnehmenden konnten nicht geladen werden.')
     }
@@ -351,15 +360,6 @@ loadLevels()
                 </option>
               </select>
               <span v-if="levelsError" class="field-error">{{ levelsError }}</span>
-            </label>
-            <label>
-              Leiter-ID
-              <input
-                v-model.trim="newActivity.leaderId"
-                required
-                type="text"
-                placeholder="z. B. a105afe9-d7a2-11f1-8b55-a22e21650415"
-              />
             </label>
           </div>
           <p v-if="createActivityError" class="form-error" role="alert">
