@@ -348,6 +348,12 @@ body {
   gap: 1rem;
 }
 
+.date-time-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: 0.5rem;
+}
+
 .form-error {
   color: #a63d3d;
   font-size: 0.85rem;

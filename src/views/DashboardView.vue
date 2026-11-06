@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { authHeaders, getAuthData } from '../auth'
 
 interface Activity {
@@ -44,9 +44,20 @@ const newActivity = ref({
   name: '',
   description: '',
   startDate: '',
+  startTime: '',
   endDate: '',
+  endTime: '',
   LevelId: '',
 })
+
+watch(
+  () => newActivity.value.startDate,
+  (startDate, previousStartDate) => {
+    if (!newActivity.value.endDate || newActivity.value.endDate === previousStartDate) {
+      newActivity.value.endDate = startDate
+    }
+  },
+)
 
 const registeredParticipants = () =>
   participants.value.filter((participant) => participant.registered === true)
@@ -118,11 +129,41 @@ function closeCreateModal() {
   }
 }
 
+function toIsoDate(dateValue: string, timeValue: string, label: string) {
+  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(dateValue)
+  const timeMatch = /^([01]\d|2[0-3]):[0-5]\d$/.exec(timeValue)
+  if (!match || !timeMatch) {
+    throw new Error(`Bitte geben Sie ${label} im Format TT.MM.JJJJ und die Uhrzeit an.`)
+  }
+
+  const [, day, month, year] = match
+  const date = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(timeValue.slice(0, 2)),
+    Number(timeValue.slice(3, 5)),
+  )
+
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getFullYear() !== Number(year) ||
+    date.getMonth() !== Number(month) - 1 ||
+    date.getDate() !== Number(day)
+  ) {
+    throw new Error(`Bitte geben Sie für ${label} ein gültiges Datum an.`)
+  }
+
+  return date.toISOString()
+}
+
 async function createActivity() {
   createActivityError.value = ''
   creatingActivity.value = true
 
   try {
+    const startDate = toIsoDate(newActivity.value.startDate, newActivity.value.startTime, 'den Beginn')
+    const endDate = toIsoDate(newActivity.value.endDate, newActivity.value.endTime, 'das Ende')
     const response = await fetch(`${apiBaseUrl}/activity`, {
       method: 'POST',
       headers: {
@@ -130,10 +171,12 @@ async function createActivity() {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        ...newActivity.value,
+        name: newActivity.value.name,
+        description: newActivity.value.description,
+        LevelId: newActivity.value.LevelId,
         leaderId: getAuthData()?.leaderId,
-        startDate: new Date(newActivity.value.startDate).toISOString(),
-        endDate: new Date(newActivity.value.endDate).toISOString(),
+        startDate,
+        endDate,
       }),
     })
 
@@ -145,7 +188,9 @@ async function createActivity() {
       name: '',
       description: '',
       startDate: '',
+      startTime: '',
       endDate: '',
+      endTime: '',
       LevelId: '',
     }
     isCreateModalOpen.value = false
@@ -341,11 +386,49 @@ loadLevels()
           <div class="date-fields">
             <label>
               Beginn
-              <input v-model="newActivity.startDate" required type="datetime-local" />
+              <div class="date-time-inputs">
+                <input
+                  v-model="newActivity.startDate"
+                  required
+                  type="text"
+                  inputmode="numeric"
+                  pattern="\d{2}\.\d{2}\.\d{4}"
+                  placeholder="TT.MM.JJJJ"
+                  aria-label="Beginn Datum"
+                />
+                <input
+                  v-model="newActivity.startTime"
+                  required
+                  type="text"
+                  inputmode="numeric"
+                  pattern="([01]\d|2[0-3]):[0-5]\d"
+                  placeholder="HH:mm"
+                  aria-label="Beginn Uhrzeit"
+                />
+              </div>
             </label>
             <label>
               Ende
-              <input v-model="newActivity.endDate" required type="datetime-local" />
+              <div class="date-time-inputs">
+                <input
+                  v-model="newActivity.endDate"
+                  required
+                  type="text"
+                  inputmode="numeric"
+                  pattern="\d{2}\.\d{2}\.\d{4}"
+                  placeholder="TT.MM.JJJJ"
+                  aria-label="Ende Datum"
+                />
+                <input
+                  v-model="newActivity.endTime"
+                  required
+                  type="text"
+                  inputmode="numeric"
+                  pattern="([01]\d|2[0-3]):[0-5]\d"
+                  placeholder="HH:mm"
+                  aria-label="Ende Uhrzeit"
+                />
+              </div>
             </label>
           </div>
           <div class="date-fields">
