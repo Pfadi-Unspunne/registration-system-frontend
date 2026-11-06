@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { authHeaders, getAuthData } from '../auth'
+import { fetchWithAuth, getAuthData } from '../auth'
 
 interface Activity {
   id: string
@@ -81,9 +81,7 @@ function formatDate(value: string) {
 
 async function loadActivities() {
   try {
-    const response = await fetch(`${apiBaseUrl}/activity`, {
-      headers: authHeaders(),
-    })
+    const response = await fetchWithAuth(`${apiBaseUrl}/activity`)
     if (!response.ok) {
       throw new Error('Die Aktivitäten konnten nicht geladen werden.')
     }
@@ -102,9 +100,7 @@ async function loadLevels() {
   levelsError.value = ''
 
   try {
-    const response = await fetch(`${apiBaseUrl}/level`, {
-      headers: authHeaders(),
-    })
+    const response = await fetchWithAuth(`${apiBaseUrl}/level`)
     if (!response.ok) {
       throw new Error('Die Stufen konnten nicht geladen werden.')
     }
@@ -121,6 +117,10 @@ async function loadLevels() {
 function openCreateModal() {
   createActivityError.value = ''
   isCreateModalOpen.value = true
+}
+
+function goToUsers() {
+  window.location.href = '/users'
 }
 
 function closeCreateModal() {
@@ -164,10 +164,9 @@ async function createActivity() {
   try {
     const startDate = toIsoDate(newActivity.value.startDate, newActivity.value.startTime, 'den Beginn')
     const endDate = toIsoDate(newActivity.value.endDate, newActivity.value.endTime, 'das Ende')
-    const response = await fetch(`${apiBaseUrl}/activity`, {
+    const response = await fetchWithAuth(`${apiBaseUrl}/activity`, {
       method: 'POST',
       headers: {
-        ...authHeaders(),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -213,9 +212,9 @@ async function selectActivity(activity: Activity) {
   participantsLoading.value = true
 
   try {
-    const response = await fetch(`${apiBaseUrl}/activity/${encodeURIComponent(activity.id)}/participands`, {
-      headers: authHeaders(),
-    })
+    const response = await fetchWithAuth(
+      `${apiBaseUrl}/activity/${encodeURIComponent(activity.id)}/participands`,
+    )
     if (!response.ok) {
       throw new Error('Die Teilnehmenden konnten nicht geladen werden.')
     }
@@ -242,6 +241,9 @@ loadLevels()
           <h1>Aktivitäten</h1>
           <button type="button" class="create-activity-button" @click="openCreateModal">
             Neue Aktivität
+          </button>
+          <button type="button" class="secondary-button" @click="goToUsers">
+            Benutzer Management
           </button>
         </div>
         <p class="dashboard-intro">Übersicht über laufende Aktivitäten und angemeldete Teilnehmende.</p>

@@ -36,3 +36,23 @@ export function authHeaders(): HeadersInit {
   const authData = getAuthData()
   return authData ? { Authorization: `Bearer ${authData.token}` } : {}
 }
+
+export async function fetchWithAuth(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const response = await fetch(input, {
+    ...init,
+    headers: {
+      ...authHeaders(),
+      ...init.headers,
+    },
+  })
+
+  if (response.status === 401) {
+    clearAuthData()
+    window.location.href = '/'
+  }
+
+  return response
+}
