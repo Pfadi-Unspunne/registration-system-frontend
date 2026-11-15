@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { fetchWithAuth, getAuthData } from '../auth'
 
 interface Activity {
@@ -26,9 +26,24 @@ interface Level {
   name: string
 }
 
+interface Filter {
+  id: string
+  name: string
+}
+
+interface ActivityParticipant {
+  id: string
+  name: string
+  lastName: string
+  scoutsName: string
+  email: string
+}
+
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 const activities = ref<Activity[]>([])
 const levels = ref<Level[]>([])
+const availableParticipants = ref<ActivityParticipant[]>([])
+const filters = ref<Filter[]>([])
 const selectedActivity = ref<Activity | null>(null)
 const participants = ref<Participant[]>([])
 const loading = ref(true)
@@ -40,6 +55,10 @@ const creatingActivity = ref(false)
 const createActivityError = ref('')
 const levelsLoading = ref(false)
 const levelsError = ref('')
+const filtersError = ref('')
+const participantSearch = ref('')
+const filterSearch = ref('')
+const addingFilter = ref(false)
 const newActivity = ref({
   name: '',
   description: '',
@@ -48,7 +67,34 @@ const newActivity = ref({
   endDate: '',
   endTime: '',
   LevelId: '',
+  participantIds: [] as string[],
 })
+
+const filteredParticipants = computed(() => {
+  const search = participantSearch.value.trim().toLocaleLowerCase()
+  if (!search) return []
+
+  return availableParticipants.value.filter((participant) =>
+    `${participant.name} ${participant.lastName} ${participant.scoutsName} ${participant.email}`
+      .toLocaleLowerCase()
+      .includes(search),
+  )
+})
+
+const filteredFilters = computed(() => {
+  const search = filterSearch.value.trim().toLocaleLowerCase()
+  if (!search) return []
+
+  return filters.value.filter((filter) =>
+    filter.name.toLocaleLowerCase().includes(search),
+  )
+})
+
+const selectedParticipants = computed(() =>
+  newActivity.value.participantIds
+    .map((id) => availableParticipants.value.find((participant) => participant.id === id))
+    .filter((participant): participant is ActivityParticipant => participant !== undefined),
+)
 
 watch(
   () => newActivity.value.startDate,
@@ -114,8 +160,34 @@ async function loadLevels() {
   }
 }
 
+async function loadActivityParticipants() {
+  try {
+    const response = await fetchWithAuth(`${apiBaseUrl}/participant`)
+    if (!response.ok) throw new Error('Die Teilnehmenden konnten nicht geladen werden.')
+    availableParticipants.value = (await response.json()) as ActivityParticipant[]
+  } catch (error) {
+    participantsError.value = error instanceof Error
+      ? error.message
+      : 'Die Teilnehmenden konnten nicht geladen werden.'
+  }
+}
+
+async function loadFilters() {
+  try {
+    const response = await fetchWithAuth(`${apiBaseUrl}/filter`)
+    if (!response.ok) throw new Error('Die Filter konnten nicht geladen werden.')
+    filters.value = (await response.json()) as Filter[]
+  } catch (error) {
+    filtersError.value = error instanceof Error
+      ? error.message
+      : 'Die Filter konnten nicht geladen werden.'
+  }
+}
+
 function openCreateModal() {
   createActivityError.value = ''
+  participantSearch.value = ''
+  filterSearch.value = ''
   isCreateModalOpen.value = true
 }
 
@@ -126,6 +198,46 @@ function goToUsers() {
 function closeCreateModal() {
   if (!creatingActivity.value) {
     isCreateModalOpen.value = false
+  }
+}
+
+function toggleParticipant(participantId: string) {
+  const participantIds = newActivity.value.participantIds
+  newActivity.value.participantIds = participantIds.includes(participantId)
+    ? participantIds.filter((id) => id !== participantId)
+    : [...participantIds, participantId]
+  participantSearch.value = ''
+}
+
+function removeParticipant(participantId: string) {
+  newActivity.value.participantIds = newActivity.value.participantIds.filter(
+    (id) => id !== participantId,
+  )
+}
+
+async function addFilterParticipants(filter: Filter) {
+  if (addingFilter.value) return
+
+  addingFilter.value = true
+  createActivityError.value = ''
+
+  try {
+    const response = await fetchWithAuth(
+      `${apiBaseUrl}/participant?filter=${encodeURIComponent(filter.id)}`,
+    )
+    if (!response.ok) throw new Error('Die Filter-Teilnehmenden konnten nicht geladen werden.')
+
+    const filterParticipants = (await response.json()) as ActivityParticipant[]
+    const participantIds = new Set(newActivity.value.participantIds)
+    filterParticipants.forEach((participant) => participantIds.add(participant.id))
+    newActivity.value.participantIds = [...participantIds]
+    filterSearch.value = ''
+  } catch (error) {
+    createActivityError.value = error instanceof Error
+      ? error.message
+      : 'Die Filter-Teilnehmenden konnten nicht geladen werden.'
+  } finally {
+    addingFilter.value = false
   }
 }
 
@@ -162,6 +274,10 @@ async function createActivity() {
   creatingActivity.value = true
 
   try {
+    if (!newActivity.value.LevelId && !newActivity.value.participantIds.length) {
+      throw new Error('Wählen Sie eine Stufe, einzelne Teilnehmende oder einen Filter aus.')
+    }
+
     const startDate = toIsoDate(newActivity.value.startDate, newActivity.value.startTime, 'den Beginn')
     const endDate = toIsoDate(newActivity.value.endDate, newActivity.value.endTime, 'das Ende')
     const response = await fetchWithAuth(`${apiBaseUrl}/activity`, {
@@ -172,7 +288,10 @@ async function createActivity() {
       body: JSON.stringify({
         name: newActivity.value.name,
         description: newActivity.value.description,
-        LevelId: newActivity.value.LevelId,
+        ...(newActivity.value.LevelId ? { LevelId: newActivity.value.LevelId } : {}),
+        ...(newActivity.value.participantIds.length
+          ? { participantIds: newActivity.value.participantIds }
+          : {}),
         leaderId: getAuthData()?.leaderId,
         startDate,
         endDate,
@@ -191,6 +310,7 @@ async function createActivity() {
       endDate: '',
       endTime: '',
       LevelId: '',
+      participantIds: [],
     }
     isCreateModalOpen.value = false
     await loadActivities()
@@ -230,6 +350,8 @@ async function selectActivity(activity: Activity) {
 
 loadActivities()
 loadLevels()
+loadActivityParticipants()
+loadFilters()
 </script>
 
 <template>
@@ -435,10 +557,10 @@ loadLevels()
           </div>
           <div class="date-fields">
             <label>
-              Stufen
-              <select v-model="newActivity.LevelId" required :disabled="levelsLoading || !!levelsError">
+              Stufe (optional)
+              <select v-model="newActivity.LevelId" :disabled="levelsLoading || !!levelsError">
                 <option disabled value="">
-                  {{ levelsLoading ? 'Stufen werden geladen …' : 'Stufe auswählen' }}
+                  {{ levelsLoading ? 'Stufen werden geladen …' : 'Keine Stufe ausgewählt' }}
                 </option>
                 <option v-for="level in levels" :key="level.id" :value="level.id">
                   {{ level.name }}
@@ -446,6 +568,71 @@ loadLevels()
               </select>
               <span v-if="levelsError" class="field-error">{{ levelsError }}</span>
             </label>
+          </div>
+          <label class="participant-search-field">
+            Einzelne Teilnehmende
+            <input
+              v-model.trim="participantSearch"
+              type="search"
+              placeholder="Teilnehmende suchen …"
+            />
+            <div v-if="participantSearch" class="participant-search-results">
+              <button
+                v-for="participant in filteredParticipants"
+                :key="participant.id"
+                type="button"
+                class="participant-search-option"
+                :disabled="newActivity.participantIds.includes(participant.id)"
+                @click="toggleParticipant(participant.id)"
+              >
+                <strong>{{ participant.name }} {{ participant.lastName }}</strong>
+                <span>{{ participant.scoutsName }} · {{ participant.email }}</span>
+              </button>
+              <span v-if="!filteredParticipants.length" class="selected-parents-empty">
+                Keine passenden Teilnehmenden gefunden.
+              </span>
+            </div>
+          </label>
+          <label class="filter-search-field">
+            Filter
+            <input
+              v-model.trim="filterSearch"
+              type="search"
+              placeholder="Filter suchen …"
+            />
+            <div v-if="filterSearch" class="filter-search-results">
+              <button
+                v-for="filter in filteredFilters"
+                :key="filter.id"
+                type="button"
+                class="participant-search-option"
+                :disabled="addingFilter"
+                @click="addFilterParticipants(filter)"
+              >
+                <strong>{{ filter.name }}</strong>
+                <span>{{ addingFilter ? 'Teilnehmende werden hinzugefügt …' : 'Teilnehmende hinzufügen' }}</span>
+              </button>
+              <span v-if="!filteredFilters.length" class="selected-parents-empty">
+                Keine passenden Filter gefunden.
+              </span>
+            </div>
+            <span v-if="filtersError" class="field-error">{{ filtersError }}</span>
+          </label>
+          <div v-if="selectedParticipants.length" class="selected-parent-list">
+            <span
+              v-for="participant in selectedParticipants"
+              :key="participant.id"
+              class="selected-parent"
+            >
+              {{ participant.name }} {{ participant.lastName }}
+              <button
+                type="button"
+                :aria-label="`${participant.name} ${participant.lastName} entfernen`"
+                @click="removeParticipant(participant.id)"
+              >
+                ×
+              </button>
+            </span>
           </div>
           <p v-if="createActivityError" class="form-error" role="alert">
             {{ createActivityError }}

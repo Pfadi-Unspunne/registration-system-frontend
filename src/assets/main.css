@@ -144,11 +144,26 @@ body {
 }
 
 .user-item {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   gap: 0.15rem;
   padding: 0.8rem;
   border: 1px solid var(--border);
   border-radius: 0.7rem;
+}
+
+.user-item-content {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.user-edit-button {
+  flex: 0 0 auto;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.78rem;
 }
 
 .user-item span {
@@ -158,6 +173,54 @@ body {
 
 .parent-search-field {
   position: relative;
+}
+
+.participant-search-field,
+.filter-search-field {
+  position: relative;
+}
+
+.participant-search-results,
+.filter-search-results {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  left: 0;
+  display: grid;
+  max-height: 12rem;
+  overflow-y: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: white;
+  box-shadow: 0 0.75rem 1.5rem rgba(14, 77, 58, 0.14);
+}
+
+.participant-search-option {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--brand-dark);
+  cursor: pointer;
+  text-align: left;
+}
+
+.participant-search-option:hover:not(:disabled) {
+  background: #f0f8f4;
+}
+
+.participant-search-option:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.participant-search-option span {
+  color: var(--muted);
+  font-size: 0.78rem;
 }
 
 .parent-search-results {
@@ -578,10 +641,57 @@ body {
 }
 
 .page-shell {
+  position: relative;
   display: grid;
   min-height: 100vh;
   place-items: center;
   padding: 2rem 1rem;
+}
+
+.registration-banner {
+  position: fixed;
+  z-index: 30;
+  top: 1.25rem;
+  right: 1.25rem;
+  min-width: 20rem;
+  max-width: min(30rem, calc(100vw - 2.5rem));
+  padding: 1.1rem 1.35rem;
+  border: 1px solid;
+  border-radius: 0.65rem;
+  background: white;
+  box-shadow: 0 0.75rem 2rem rgba(14, 77, 58, 0.16);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.registration-banner-success {
+  border-color: #82bda5;
+  color: var(--brand-dark);
+}
+
+.registration-banner-error {
+  border-color: #d99a9a;
+  color: #a63d3d;
+}
+
+.registration-banner-pop {
+  animation: registration-banner-pop 0.35s ease-out;
+}
+
+@keyframes registration-banner-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-0.75rem) scale(0.94);
+  }
+
+  70% {
+    transform: translateY(0.1rem) scale(1.02);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .registration-card {

@@ -25,10 +25,12 @@ const parents = ref<Parent[]>([])
 const levels = ref<Level[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
-const modal = ref<'participant' | 'parent' | null>(null)
+const modal = ref<'participant' | 'parent' | 'edit-participant' | 'edit-parent' | null>(null)
 const creating = ref(false)
 const createError = ref('')
 const parentSearch = ref('')
+const editingParticipantId = ref('')
+const editingParentId = ref('')
 const participantForm = ref({
   name: '',
   lastName: '',
@@ -76,6 +78,31 @@ function openModal(type: 'participant' | 'parent') {
   modal.value = type
 }
 
+function openEditParticipant(participant: Participant) {
+  participantForm.value = {
+    name: participant.name,
+    lastName: participant.lastName,
+    scoutsName: participant.scoutsName,
+    email: participant.email,
+    LevelId: participant.LevelId,
+    parentIds: [],
+  }
+  createError.value = ''
+  editingParticipantId.value = participant.id
+  modal.value = 'edit-participant'
+}
+
+function openEditParent(parent: Parent) {
+  parentForm.value = {
+    name: parent.name,
+    lastName: parent.lastName,
+    email: parent.email,
+  }
+  createError.value = ''
+  editingParentId.value = parent.id
+  modal.value = 'edit-parent'
+}
+
 function closeModal() {
   if (!creating.value) modal.value = null
 }
@@ -102,24 +129,52 @@ async function createUser() {
 
   creating.value = true
   createError.value = ''
-  const endpoint = modal.value === 'participant' ? 'participant' : 'parent'
-  const body = modal.value === 'participant' ? participantForm.value : parentForm.value
+  const isParticipant = modal.value === 'participant' || modal.value === 'edit-participant'
+  const isEditingParticipant = modal.value === 'edit-participant'
+  const isEditingParent = modal.value === 'edit-parent'
+  const endpoint = isParticipant ? 'participant' : 'parent'
+  const body = isParticipant
+    ? isEditingParticipant
+      ? {
+          name: participantForm.value.name,
+          lastName: participantForm.value.lastName,
+          scoutsName: participantForm.value.scoutsName,
+          email: participantForm.value.email,
+          LevelId: participantForm.value.LevelId,
+        }
+      : participantForm.value
+    : parentForm.value
 
   try {
-    const response = await fetchWithAuth(`${apiBaseUrl}/${endpoint}`, {
-      method: 'POST',
+    const response = await fetchWithAuth(
+      `${apiBaseUrl}/${endpoint}${
+        isEditingParticipant
+          ? `/${editingParticipantId.value}`
+          : isEditingParent
+            ? `/${editingParentId.value}`
+            : ''
+      }`,
+      {
+      method: isEditingParticipant || isEditingParent ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    })
+      },
+    )
 
     if (!response.ok) {
-      throw new Error(`Der ${modal.value === 'participant' ? 'Teilnehmende' : 'Elternteil'} konnte nicht erstellt werden.`)
+      throw new Error(
+        `Der ${isParticipant ? 'Teilnehmende' : 'Elternteil'} konnte nicht ${
+          isEditingParticipant || isEditingParent ? 'aktualisiert' : 'erstellt'
+        } werden.`,
+      )
     }
 
     modal.value = null
     participantForm.value = { name: '', lastName: '', scoutsName: '', email: '', LevelId: '', parentIds: [] }
     parentForm.value = { name: '', lastName: '', email: '' }
     parentSearch.value = ''
+    editingParticipantId.value = ''
+    editingParentId.value = ''
     await loadUsers()
   } catch (error) {
     createError.value = error instanceof Error
@@ -153,8 +208,13 @@ loadUsers()
         </div>
         <div class="user-list">
           <div v-for="participant in participants" :key="participant.id" class="user-item">
-            <strong>{{ participant.name }} {{ participant.lastName }}</strong>
-            <span>{{ participant.scoutsName }} · {{ participant.email }}</span>
+            <div class="user-item-content">
+              <strong>{{ participant.name }} {{ participant.lastName }}</strong>
+              <span>{{ participant.scoutsName }} · {{ participant.email }}</span>
+            </div>
+            <button type="button" class="secondary-button user-edit-button" @click="openEditParticipant(participant)">
+              Bearbeiten
+            </button>
           </div>
           <p v-if="!participants.length" class="group-empty">Keine Teilnehmenden vorhanden.</p>
         </div>
@@ -167,8 +227,13 @@ loadUsers()
         </div>
         <div class="user-list">
           <div v-for="parent in parents" :key="parent.id" class="user-item">
-            <strong>{{ parent.name }} {{ parent.lastName }}</strong>
-            <span>{{ parent.email }}</span>
+            <div class="user-item-content">
+              <strong>{{ parent.name }} {{ parent.lastName }}</strong>
+              <span>{{ parent.email }}</span>
+            </div>
+            <button type="button" class="secondary-button user-edit-button" @click="openEditParent(parent)">
+              Bearbeiten
+            </button>
           </div>
           <p v-if="!parents.length" class="group-empty">Keine Eltern vorhanden.</p>
         </div>
@@ -178,11 +243,21 @@ loadUsers()
     <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
       <section class="modal" role="dialog" aria-modal="true">
         <div class="modal-header">
-          <h2>{{ modal === 'participant' ? 'Teilnehmenden erstellen' : 'Elternteil erstellen' }}</h2>
+          <h2>
+            {{
+              modal === 'edit-participant'
+                ? 'Teilnehmenden bearbeiten'
+                : modal === 'edit-parent'
+                  ? 'Elternteil bearbeiten'
+                  : modal === 'participant'
+                    ? 'Teilnehmenden erstellen'
+                    : 'Elternteil erstellen'
+            }}
+          </h2>
           <button type="button" class="modal-close" :disabled="creating" @click="closeModal">×</button>
         </div>
         <form class="activity-form" @submit.prevent="createUser">
-          <template v-if="modal === 'participant'">
+          <template v-if="modal === 'participant' || modal === 'edit-participant'">
             <label>Name <input v-model.trim="participantForm.name" required type="text" /></label>
             <label>Nachname <input v-model.trim="participantForm.lastName" required type="text" /></label>
             <label>E-Mail <input v-model.trim="participantForm.email" required type="email" /></label>
@@ -229,7 +304,9 @@ loadUsers()
           <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
           <div class="modal-actions">
             <button type="button" class="secondary-button" :disabled="creating" @click="closeModal">Abbrechen</button>
-            <button type="submit" class="primary-button" :disabled="creating">{{ creating ? 'Wird erstellt …' : 'Erstellen' }}</button>
+            <button type="submit" class="primary-button" :disabled="creating">
+              {{ creating ? 'Wird gespeichert …' : modal === 'edit-participant' ? 'Speichern' : 'Erstellen' }}
+            </button>
           </div>
         </form>
       </section>

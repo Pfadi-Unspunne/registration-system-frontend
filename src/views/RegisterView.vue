@@ -47,6 +47,10 @@ const errorMessage = ref('')
 const registeringParticipantId = ref('')
 const participantRegistrationStates = ref<Record<string, boolean | null>>({})
 const participantErrors = ref<Record<string, string>>({})
+const statusMessage = ref('')
+const statusType = ref<'success' | 'error'>('success')
+const statusAnimated = ref(false)
+let statusTimer: ReturnType<typeof setTimeout> | undefined
 
 const registrationId = window.location.pathname
   .split('/')
@@ -67,6 +71,20 @@ function formatDate(value: string) {
         minute: '2-digit',
         hour12: false,
       })
+}
+
+function showStatus(
+  message: string,
+  type: 'success' | 'error' = 'success',
+  animated = false,
+) {
+  statusMessage.value = message
+  statusType.value = type
+  statusAnimated.value = animated
+  if (statusTimer) clearTimeout(statusTimer)
+  statusTimer = setTimeout(() => {
+    statusMessage.value = ''
+  }, 4000)
 }
 
 async function loadRegistrationLink() {
@@ -93,10 +111,22 @@ async function loadRegistrationLink() {
       participantRegistrationStates.value[participant.id] = participant.registered ?? null
     })
 
+    let automaticallyRegistered = 0
     for (const participant of registrationLink.value.participands) {
       if (participantRegistrationStates.value[participant.id] === null) {
-        await setParticipantRegistration(participant.id, true)
+        const registered = await setParticipantRegistration(participant.id, true)
+        if (registered) automaticallyRegistered += 1
       }
+    }
+    if (automaticallyRegistered > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      showStatus(
+        automaticallyRegistered === 1
+          ? 'Sie wurden automatisch angemeldet.'
+          : `${automaticallyRegistered} Teilnehmende wurden automatisch angemeldet.`,
+        'success',
+        true,
+      )
     }
   } catch (error) {
     errorMessage.value =
@@ -112,7 +142,7 @@ async function loadRegistrationLink() {
 
 async function setParticipantRegistration(participantId: string, register: boolean) {
   if (!registrationLink.value || registeringParticipantId.value) {
-    return
+    return false
   }
 
   registeringParticipantId.value = participantId
@@ -134,6 +164,8 @@ async function setParticipantRegistration(participantId: string, register: boole
     }
 
     participantRegistrationStates.value[participantId] = register
+    showStatus(register ? 'Anmeldung gespeichert.' : 'Abmeldung gespeichert.')
+    return true
   } catch (error) {
     participantErrors.value[participantId] =
       error instanceof TypeError
@@ -141,6 +173,8 @@ async function setParticipantRegistration(participantId: string, register: boole
         : error instanceof Error
           ? error.message
           : 'Die Anmeldung konnte nicht gespeichert werden.'
+    showStatus(participantErrors.value[participantId], 'error')
+    return false
   } finally {
     registeringParticipantId.value = ''
   }
@@ -151,6 +185,17 @@ onMounted(loadRegistrationLink)
 
 <template>
   <main class="page-shell">
+    <div
+      v-if="statusMessage"
+      class="registration-banner"
+      :class="[
+        `registration-banner-${statusType}`,
+        { 'registration-banner-pop': statusAnimated },
+      ]"
+      role="status"
+    >
+      {{ statusMessage }}
+    </div>
     <section class="registration-card" aria-labelledby="page-title">
       <header class="card-header">
         <h1 id="page-title">Teilnehmende registrieren</h1>
