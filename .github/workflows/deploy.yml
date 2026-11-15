@@ -1,4 +1,4 @@
-name: Deploy Project
+name: Deploy
 
 on:
   push: 
@@ -13,7 +13,7 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_BACKEND_URL: ${{ vars.BACKEND_URL }}
+          VITE_BACKEND_URL: ${{ secrets.BACKEND_URL }}
       - name: Get SSH key and set permissions
         run: |
           mkdir -p ~/.ssh
