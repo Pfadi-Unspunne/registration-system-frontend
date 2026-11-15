@@ -19,7 +19,7 @@ interface Level {
   name: string
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
 const participants = ref<Participant[]>([])
 const parents = ref<Parent[]>([])
 const levels = ref<Level[]>([])

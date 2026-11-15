@@ -6,7 +6,7 @@ const emit = defineEmits<{
   authenticated: []
 }>()
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
 const username = ref('')
 const password = ref('')
 const loading = ref(false)

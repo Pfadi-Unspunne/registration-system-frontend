@@ -57,7 +57,7 @@ const registrationId = window.location.pathname
   .filter(Boolean)
   .at(-1)
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
 
 function formatDate(value: string) {
   const date = new Date(value)

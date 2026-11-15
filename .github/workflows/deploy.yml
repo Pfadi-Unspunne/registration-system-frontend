@@ -10,10 +10,10 @@ jobs:
       image: node:20
     steps:
       - uses: actions/checkout@v3
-        with:
-          node-version: 26
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_BACKEND_URL: ${{ vars.BACKEND_URL }}
       - name: Get SSH key and set permissions
         run: |
           mkdir -p ~/.ssh

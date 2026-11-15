@@ -39,7 +39,7 @@ interface ActivityParticipant {
   email: string
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
 const activities = ref<Activity[]>([])
 const levels = ref<Level[]>([])
 const availableParticipants = ref<ActivityParticipant[]>([])
