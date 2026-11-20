@@ -155,6 +155,7 @@ async function setParticipantRegistration(participantId: string, register: boole
       body: JSON.stringify({
         activityId: registrationLink.value.activity.id,
         participandId: participantId,
+        registrationLink: registrationLink.value.id,
         register,
       }),
     })
