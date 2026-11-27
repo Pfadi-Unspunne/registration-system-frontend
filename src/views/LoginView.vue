@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { saveAuthData } from '../auth'
+import { redirectTarget } from '../routing'
 
-const emit = defineEmits<{
-  authenticated: []
-}>()
+const route = useRoute()
+const router = useRouter()
 
 const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
 const username = ref('')
@@ -33,12 +34,12 @@ async function login() {
     }
 
     const authData = await response.json()
-    if (!authData.sub || !authData.leaderId || !authData.token) {
+    if (!authData.sub || !authData.leaderId || !authData.token || !authData.role) {
       throw new Error('Die Antwort des Servers enthält unvollständige Anmeldedaten.')
     }
 
     saveAuthData(authData)
-    emit('authenticated')
+    await router.replace(redirectTarget(route.query.redirect))
   } catch (error) {
     errorMessage.value = error instanceof TypeError
       ? 'Der Server ist momentan nicht erreichbar.'

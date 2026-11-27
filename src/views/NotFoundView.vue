@@ -4,7 +4,7 @@
       <p class="eyebrow">Fehler 404</p>
       <h1>Seite nicht gefunden</h1>
       <p class="auth-intro">Die angeforderte Seite existiert nicht oder wurde verschoben.</p>
-      <a class="primary-button not-found-link" href="/">Zur Startseite</a>
+      <RouterLink class="primary-button not-found-link" :to="{ name: 'dashboard' }">Zur Startseite</RouterLink>
     </section>
   </main>
 </template>

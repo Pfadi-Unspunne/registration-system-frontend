@@ -52,10 +52,9 @@ const statusType = ref<'success' | 'error'>('success')
 const statusAnimated = ref(false)
 let statusTimer: ReturnType<typeof setTimeout> | undefined
 
-const registrationId = window.location.pathname
-  .split('/')
-  .filter(Boolean)
-  .at(-1)
+const { registrationId } = defineProps<{
+  registrationId?: string
+}>()
 
 const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
 

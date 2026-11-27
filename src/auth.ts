@@ -1,10 +1,13 @@
+export type Role = 'ADMIN' | 'USER'
+
 export interface AuthData {
   sub: string
   leaderId: string
   token: string
+  role: Role
 }
 
-const authKeys: (keyof AuthData)[] = ['sub', 'leaderId', 'token']
+const authKeys: (keyof AuthData)[] = ['sub', 'leaderId', 'token', 'role']
 
 export function getAuthData(): AuthData | null {
   const values = authKeys.map((key) => sessionStorage.getItem(key))
@@ -17,7 +20,12 @@ export function getAuthData(): AuthData | null {
     sub: values[0]!,
     leaderId: values[1]!,
     token: values[2]!,
+    role: values[3] as Role,
   }
+}
+
+export function isAdmin(): boolean {
+  return getAuthData()?.role === 'ADMIN'
 }
 
 export function saveAuthData(authData: AuthData) {
@@ -51,7 +59,9 @@ export async function fetchWithAuth(
 
   if (response.status === 401) {
     clearAuthData()
-    window.location.href = '/'
+    // Imported lazily to avoid a circular import (routing.ts depends on auth.ts).
+    const { default: router } = await import('./routing')
+    await router.push({ name: 'login' })
   }
 
   return response

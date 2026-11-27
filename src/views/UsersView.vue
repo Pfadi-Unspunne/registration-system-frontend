@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { fetchWithAuth } from '../auth'
+import { useRouter } from 'vue-router'
+import { fetchWithAuth, isAdmin } from '../auth'
+
+const router = useRouter()
 
 interface Parent {
   id: string
@@ -20,6 +23,7 @@ interface Level {
 }
 
 const apiBaseUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '')
+const canEdit = isAdmin()
 const participants = ref<Participant[]>([])
 const parents = ref<Parent[]>([])
 const levels = ref<Level[]>([])
@@ -74,11 +78,13 @@ async function loadUsers() {
 }
 
 function openModal(type: 'participant' | 'parent') {
+  if (!canEdit) return
   createError.value = ''
   modal.value = type
 }
 
 function openEditParticipant(participant: Participant) {
+  if (!canEdit) return
   participantForm.value = {
     name: participant.name,
     lastName: participant.lastName,
@@ -93,6 +99,7 @@ function openEditParticipant(participant: Participant) {
 }
 
 function openEditParent(parent: Parent) {
+  if (!canEdit) return
   parentForm.value = {
     name: parent.name,
     lastName: parent.lastName,
@@ -121,11 +128,11 @@ function parentName(parentId: string) {
 }
 
 function goBack() {
-  window.location.href = '/'
+  router.push({ name: 'dashboard' })
 }
 
 async function createUser() {
-  if (!modal.value) return
+  if (!modal.value || !canEdit) return
 
   creating.value = true
   createError.value = ''
@@ -161,6 +168,10 @@ async function createUser() {
       },
     )
 
+    if (response.status === 403) {
+      throw new Error('Sie haben keine Berechtigung, Benutzer zu bearbeiten.')
+    }
+
     if (!response.ok) {
       throw new Error(
         `Der ${isParticipant ? 'Teilnehmende' : 'Elternteil'} konnte nicht ${
@@ -195,6 +206,7 @@ loadUsers()
         <button type="button" class="back-button" @click="goBack">← Zurück</button>
         <p class="eyebrow">Benutzer Management</p>
         <h1>Benutzer</h1>
+        <p v-if="!canEdit" class="dashboard-intro">Sie haben nur Lesezugriff.</p>
       </div>
     </header>
 
@@ -204,7 +216,7 @@ loadUsers()
       <section class="user-panel">
         <div class="user-panel-header">
           <h2>Teilnehmende</h2>
-          <button type="button" class="primary-button" @click="openModal('participant')">Neu</button>
+          <button v-if="canEdit" type="button" class="primary-button" @click="openModal('participant')">Neu</button>
         </div>
         <div class="user-list">
           <div v-for="participant in participants" :key="participant.id" class="user-item">
@@ -212,7 +224,7 @@ loadUsers()
               <strong>{{ participant.name }} {{ participant.lastName }}</strong>
               <span>{{ participant.scoutsName }} · {{ participant.email }}</span>
             </div>
-            <button type="button" class="secondary-button user-edit-button" @click="openEditParticipant(participant)">
+            <button v-if="canEdit" type="button" class="secondary-button user-edit-button" @click="openEditParticipant(participant)">
               Bearbeiten
             </button>
           </div>
@@ -223,7 +235,7 @@ loadUsers()
       <section class="user-panel">
         <div class="user-panel-header">
           <h2>Eltern</h2>
-          <button type="button" class="primary-button" @click="openModal('parent')">Neu</button>
+          <button v-if="canEdit" type="button" class="primary-button" @click="openModal('parent')">Neu</button>
         </div>
         <div class="user-list">
           <div v-for="parent in parents" :key="parent.id" class="user-item">
@@ -231,7 +243,7 @@ loadUsers()
               <strong>{{ parent.name }} {{ parent.lastName }}</strong>
               <span>{{ parent.email }}</span>
             </div>
-            <button type="button" class="secondary-button user-edit-button" @click="openEditParent(parent)">
+            <button v-if="canEdit" type="button" class="secondary-button user-edit-button" @click="openEditParent(parent)">
               Bearbeiten
             </button>
           </div>
@@ -240,7 +252,7 @@ loadUsers()
       </section>
     </div>
 
-    <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
+    <div v-if="modal && canEdit" class="modal-backdrop" @click.self="closeModal">
       <section class="modal" role="dialog" aria-modal="true">
         <div class="modal-header">
           <h2>
