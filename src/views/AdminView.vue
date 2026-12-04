@@ -189,7 +189,13 @@ async function onFilterSaved(message: string) {
 
 function deleteLeader(leader: Leader) {
   const name = `${leader.name} ${leader.lastName}`
-  if (!confirm(`${name} wirklich löschen? Das zugehörige Benutzerkonto wird ebenfalls entfernt.`)) return
+  if (
+    !confirm(
+      `${name} wirklich löschen?\n\n` +
+        'Das Benutzerkonto wird entfernt, die Person kann sich nicht mehr anmelden. ' +
+        'Aktivitäten, die sie geleitet hat, bleiben erhalten.',
+    )
+  ) return
   runAction(leader.id, async () => {
     await leaderApi.remove(leader.id)
     await loadLeaders()
