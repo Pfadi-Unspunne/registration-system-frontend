@@ -16,6 +16,11 @@ export interface Participant {
   LevelId: string
 }
 
+export interface Filter {
+  id: string
+  name: string
+}
+
 export type ParentPayload = Omit<Parent, 'id'>
 
 export interface CreateParticipantPayload extends Omit<Participant, 'id'> {
@@ -27,11 +32,17 @@ export type UpdateParticipantPayload = Partial<CreateParticipantPayload>
 
 export const participantApi = {
   list: () => request<Participant[]>('/participant'),
+  listByFilter: (filterId: string) =>
+    request<Participant[]>(`/participant?filter=${byId(filterId)}`),
   create: (payload: CreateParticipantPayload) =>
     request<Participant>('/participant', { method: 'POST', body: json(payload) }),
   update: (id: string, payload: UpdateParticipantPayload) =>
     request<Participant>(`/participant/${byId(id)}`, { method: 'PATCH', body: json(payload) }),
   remove: (id: string) => request<void>(`/participant/${byId(id)}`, { method: 'DELETE' }),
+}
+
+export const filterApi = {
+  list: () => request<Filter[]>('/filter'),
 }
 
 export const parentApi = {

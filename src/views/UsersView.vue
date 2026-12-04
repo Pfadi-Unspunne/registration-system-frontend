@@ -4,7 +4,17 @@ import { useRoute, useRouter } from 'vue-router'
 import { isAdmin } from '../auth'
 import { ApiError } from '../api/client'
 import { levelApi, type Level } from '../api/admin'
-import { parentApi, participantApi, type Parent, type Participant } from '../api/people'
+import {
+  filterApi,
+  parentApi,
+  participantApi,
+  type Filter,
+  type Parent,
+  type Participant,
+} from '../api/people'
+import ParticipantFilterModal, {
+  type ParticipantFilter,
+} from '../components/ParticipantFilterModal.vue'
 
 type Tab = 'participants' | 'parents'
 
@@ -45,6 +55,7 @@ function resource<T>(): Resource<T> {
 const participants = resource<Participant>()
 const parents = resource<Parent>()
 const levels = resource<Level>()
+const filters = resource<Filter>()
 
 async function load<T>(target: Resource<T>, fetcher: () => Promise<T[]>) {
   target.loading = true
@@ -62,6 +73,7 @@ async function load<T>(target: Resource<T>, fetcher: () => Promise<T[]>) {
 const loadParticipants = () => load(participants, participantApi.list)
 const loadParents = () => load(parents, parentApi.list)
 const loadLevels = () => load(levels, levelApi.list)
+const loadFilters = () => load(filters, filterApi.list)
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Die Anfrage ist fehlgeschlagen.'
@@ -84,10 +96,30 @@ function matches(text: string, search: string) {
 }
 
 const participantSearch = ref('')
-const participantLevel = ref('')
+const participantFilter = ref<ParticipantFilter | null>(null)
+const isFilterModalOpen = ref(false)
+
+function matchesFilter(participant: Participant) {
+  const filter = participantFilter.value
+  if (!filter) return true
+  return filter.type === 'level'
+    ? participant.LevelId === filter.id
+    : filter.participantIds.has(participant.id)
+}
+
+function applyParticipantFilter(filter: ParticipantFilter) {
+  participantFilter.value = filter
+  isFilterModalOpen.value = false
+}
+
+function clearParticipantFilter() {
+  participantFilter.value = null
+  isFilterModalOpen.value = false
+}
+
 const filteredParticipants = computed(() =>
   participants.items
-    .filter((participant) => !participantLevel.value || participant.LevelId === participantLevel.value)
+    .filter(matchesFilter)
     .filter((participant) =>
       matches(
         `${participant.name} ${participant.lastName} ${participant.scoutsName} ${participant.email} ${levelName(participant.LevelId)}`,
@@ -214,7 +246,8 @@ function openModal(next: Modal) {
       lastName: next.participant?.lastName ?? '',
       scoutsName: next.participant?.scoutsName ?? '',
       email: next.participant?.email ?? '',
-      LevelId: next.participant?.LevelId ?? participantLevel.value,
+      LevelId: next.participant?.LevelId ??
+        (participantFilter.value?.type === 'level' ? participantFilter.value.id : ''),
       parentIds: [],
     })
     parentPickerSearch.value = ''
@@ -291,6 +324,7 @@ function goBack() {
 loadParticipants()
 loadParents()
 loadLevels()
+loadFilters()
 </script>
 
 <template>
@@ -346,10 +380,16 @@ loadLevels()
           placeholder="Name, Pfadiname, E-Mail oder Stufe suchen …"
           aria-label="Teilnehmende suchen"
         />
-        <select v-if="levels.items.length" v-model="participantLevel" aria-label="Nach Stufe filtern">
-          <option value="">Alle Stufen</option>
-          <option v-for="level in levels.items" :key="level.id" :value="level.id">{{ level.name }}</option>
-        </select>
+        <button type="button" class="secondary-button" @click="isFilterModalOpen = true">
+          Filter{{ participantFilter ? ' (1)' : '' }}
+        </button>
+      </div>
+
+      <div v-if="participantFilter" class="selected-parent-list">
+        <span class="selected-parent">
+          {{ participantFilter.type === 'level' ? 'Stufe' : 'Filter' }}: {{ participantFilter.name }}
+          <button type="button" aria-label="Filter entfernen" @click="clearParticipantFilter">×</button>
+        </span>
       </div>
 
       <div v-if="participants.loading" class="group-empty" role="status">Teilnehmende werden geladen …</div>
@@ -358,7 +398,7 @@ loadLevels()
         <button type="button" class="secondary-button" @click="loadParticipants">Erneut laden</button>
       </div>
       <div v-else class="user-list">
-        <p v-if="participantSearch || participantLevel" class="list-result-count">
+        <p v-if="participantSearch || participantFilter" class="list-result-count">
           {{ filteredParticipants.length }} von {{ participants.items.length }} Teilnehmenden
         </p>
         <div v-for="participant in filteredParticipants" :key="participant.id" class="user-item">
@@ -379,7 +419,7 @@ loadLevels()
           </div>
         </div>
         <p v-if="!filteredParticipants.length" class="group-empty">
-          {{ participantSearch || participantLevel ? 'Keine passenden Teilnehmenden gefunden.' : 'Keine Teilnehmenden vorhanden.' }}
+          {{ participantSearch || participantFilter ? 'Keine passenden Teilnehmenden gefunden.' : 'Keine Teilnehmenden vorhanden.' }}
         </p>
       </div>
     </section>
@@ -428,6 +468,17 @@ loadLevels()
         </p>
       </div>
     </section>
+
+    <ParticipantFilterModal
+      v-if="isFilterModalOpen"
+      :levels="levels.items"
+      :filters="filters.items"
+      :filters-error="filters.error"
+      :current="participantFilter"
+      @apply="applyParticipantFilter"
+      @clear="clearParticipantFilter"
+      @close="isFilterModalOpen = false"
+    />
 
     <!-- Modal -->
     <div v-if="modal && canEdit" class="modal-backdrop" @click.self="closeModal">

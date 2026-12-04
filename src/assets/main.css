@@ -1131,6 +1131,12 @@ h3 {
   min-width: 10rem;
 }
 
+.filter-type-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
 .list-result-count {
   margin: 0;
   color: var(--muted);
