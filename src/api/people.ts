@@ -41,8 +41,19 @@ export const participantApi = {
   remove: (id: string) => request<void>(`/participant/${byId(id)}`, { method: 'DELETE' }),
 }
 
+export interface FilterPayload {
+  name: string
+  /** The complete member list: on update the backend replaces all assignments with these. */
+  participantIds: string[]
+}
+
 export const filterApi = {
   list: () => request<Filter[]>('/filter'),
+  create: (payload: FilterPayload) =>
+    request<Filter>('/filter', { method: 'POST', body: json(payload) }),
+  update: (id: string, payload: FilterPayload) =>
+    request<Filter>(`/filter/${byId(id)}`, { method: 'PATCH', body: json(payload) }),
+  remove: (id: string) => request<void>(`/filter/${byId(id)}`, { method: 'DELETE' }),
 }
 
 export const parentApi = {

@@ -10,9 +10,10 @@ import {
   type Leader,
   type Level,
 } from '../api/admin'
-import { participantApi, type Participant } from '../api/people'
+import { filterApi, participantApi, type Filter, type Participant } from '../api/people'
+import FilterEditModal from '../components/FilterEditModal.vue'
 
-type Tab = 'leaders' | 'levels'
+type Tab = 'leaders' | 'levels' | 'filters'
 
 interface Resource<T> {
   items: T[]
@@ -28,6 +29,7 @@ type Modal =
 const tabs: { id: Tab; label: string }[] = [
   { id: 'leaders', label: 'Leitende' },
   { id: 'levels', label: 'Stufen' },
+  { id: 'filters', label: 'Filter' },
 ]
 
 const route = useRoute()
@@ -54,8 +56,9 @@ function resource<T>(): Resource<T> {
 
 const levels = resource<Level>()
 const leaders = resource<Leader>()
-/** Only used to count participants per level. */
+/** Used to count participants per level and to assign them to filters. */
 const participants = resource<Participant>()
+const filters = resource<Filter>()
 
 async function load<T>(target: Resource<T>, fetcher: () => Promise<T[]>) {
   target.loading = true
@@ -75,9 +78,10 @@ async function load<T>(target: Resource<T>, fetcher: () => Promise<T[]>) {
 const loadLevels = () => load(levels, levelApi.list)
 const loadLeaders = () => load(leaders, leaderApi.list)
 const loadParticipants = () => load(participants, participantApi.list)
+const loadFilters = () => load(filters, filterApi.list)
 
 function loadAll() {
-  return Promise.all([loadLevels(), loadLeaders(), loadParticipants()])
+  return Promise.all([loadLevels(), loadLeaders(), loadParticipants(), loadFilters()])
 }
 
 function messageOf(error: unknown) {
@@ -153,6 +157,35 @@ function deleteLevel(level: Level) {
     }
     await loadLevels()
   }, `Stufe „${level.name}“ wurde gelöscht.`)
+}
+
+function deleteFilter(filter: Filter) {
+  if (!confirm(`Filter „${filter.name}“ wirklich löschen? Die Zuordnungen der Teilnehmenden werden ebenfalls entfernt.`)) return
+  runAction(filter.id, async () => {
+    await filterApi.remove(filter.id)
+    await loadFilters()
+  }, `Filter „${filter.name}“ wurde gelöscht.`)
+}
+
+const sortedFilters = computed(() =>
+  [...filters.items].sort((a, b) => a.name.localeCompare(b.name)),
+)
+
+// ---- filter modal -----------------------------------------------------------
+
+/** `null` = closed, `{}` = create, `{ filter }` = edit. */
+const filterModal = ref<{ filter?: Filter } | null>(null)
+
+function openFilterModal(filter?: Filter) {
+  actionError.value = ''
+  actionSuccess.value = ''
+  filterModal.value = { filter }
+}
+
+async function onFilterSaved(message: string) {
+  filterModal.value = null
+  actionSuccess.value = message
+  await loadFilters()
 }
 
 function deleteLeader(leader: Leader) {
@@ -281,7 +314,7 @@ loadAll()
       <button type="button" class="back-button" @click="goBack">← Zurück</button>
       <p class="eyebrow">Administration</p>
       <h1>Admin-Bereich</h1>
-      <p class="dashboard-intro">Leitende und Stufen verwalten.</p>
+      <p class="dashboard-intro">Leitende, Stufen und Filter verwalten.</p>
     </header>
 
     <nav class="page-tabs" role="tablist" aria-label="Admin-Bereiche">
@@ -297,7 +330,7 @@ loadAll()
       >
         {{ tab.label }}
         <span class="tab-count">
-          {{ tab.id === 'leaders' ? leaders.items.length : levels.items.length }}
+          {{ { leaders: leaders.items.length, levels: levels.items.length, filters: filters.items.length }[tab.id] }}
         </span>
       </button>
     </nav>
@@ -352,7 +385,7 @@ loadAll()
     </section>
 
     <!-- Levels -->
-    <section v-else class="user-panel">
+    <section v-else-if="activeTab === 'levels'" class="user-panel">
       <div class="user-panel-header">
         <h2>Stufen</h2>
         <button type="button" class="primary-button" @click="openModal({ kind: 'level' })">Neu</button>
@@ -391,6 +424,65 @@ loadAll()
         <p v-if="!levels.items.length" class="group-empty">Keine Stufen vorhanden.</p>
       </div>
     </section>
+
+    <!-- Filters -->
+    <section v-else class="user-panel">
+      <div class="user-panel-header">
+        <h2>Filter</h2>
+        <button
+          type="button"
+          class="primary-button"
+          :disabled="participants.loading || !!participants.error"
+          @click="openFilterModal()"
+        >
+          Neu
+        </button>
+      </div>
+      <div v-if="filters.loading" class="group-empty" role="status">Filter werden geladen …</div>
+      <div v-else-if="filters.error" class="resource-error">
+        <p>{{ filters.error }}</p>
+        <button type="button" class="secondary-button" @click="loadFilters">Erneut laden</button>
+      </div>
+      <div v-else class="user-list">
+        <div v-for="filter in sortedFilters" :key="filter.id" class="user-item">
+          <div class="user-item-content">
+            <strong>{{ filter.name }}</strong>
+          </div>
+          <div class="item-actions">
+            <button
+              type="button"
+              class="secondary-button user-edit-button"
+              :disabled="busyId === filter.id || participants.loading || !!participants.error"
+              @click="openFilterModal(filter)"
+            >
+              Bearbeiten
+            </button>
+            <button
+              type="button"
+              class="secondary-button user-edit-button danger"
+              :disabled="busyId === filter.id"
+              @click="deleteFilter(filter)"
+            >
+              {{ busyId === filter.id ? 'Wird gelöscht …' : 'Löschen' }}
+            </button>
+          </div>
+        </div>
+        <p v-if="!filters.items.length" class="group-empty">Keine Filter vorhanden.</p>
+      </div>
+      <div v-if="participants.error" class="resource-error">
+        <p>Teilnehmende konnten nicht geladen werden: {{ participants.error }}</p>
+        <button type="button" class="secondary-button" @click="loadParticipants">Erneut laden</button>
+      </div>
+    </section>
+
+    <FilterEditModal
+      v-if="filterModal"
+      :filter="filterModal.filter"
+      :participants="participants.items"
+      :levels="levels.items"
+      @saved="onFilterSaved"
+      @close="filterModal = null"
+    />
 
     <!-- Modal -->
     <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
