@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { saveAuthData } from '../auth'
 import { redirectTarget } from '../routing'
+import PasswordInput from '../components/PasswordInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -66,7 +67,7 @@ async function login() {
         </label>
         <label>
           Passwort
-          <input v-model="password" required type="password" autocomplete="current-password" />
+          <PasswordInput v-model="password" required autocomplete="current-password" />
         </label>
         <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
         <button type="submit" class="primary-button" :disabled="loading">

@@ -6,12 +6,13 @@ import {
   ApiError,
   leaderApi,
   levelApi,
-  MIN_PASSWORD_LENGTH,
   type Leader,
   type Level,
 } from '../api/admin'
+import { filterApi, participantApi, type Filter, type Participant } from '../api/people'
+import FilterEditModal from '../components/FilterEditModal.vue'
 
-type Tab = 'leaders' | 'levels'
+type Tab = 'leaders' | 'levels' | 'filters'
 
 interface Resource<T> {
   items: T[]
@@ -27,6 +28,7 @@ type Modal =
 const tabs: { id: Tab; label: string }[] = [
   { id: 'leaders', label: 'Leitende' },
   { id: 'levels', label: 'Stufen' },
+  { id: 'filters', label: 'Filter' },
 ]
 
 const route = useRoute()
@@ -53,6 +55,9 @@ function resource<T>(): Resource<T> {
 
 const levels = resource<Level>()
 const leaders = resource<Leader>()
+/** Used to count participants per level and to assign them to filters. */
+const participants = resource<Participant>()
+const filters = resource<Filter>()
 
 async function load<T>(target: Resource<T>, fetcher: () => Promise<T[]>) {
   target.loading = true
@@ -71,9 +76,11 @@ async function load<T>(target: Resource<T>, fetcher: () => Promise<T[]>) {
 
 const loadLevels = () => load(levels, levelApi.list)
 const loadLeaders = () => load(leaders, leaderApi.list)
+const loadParticipants = () => load(participants, participantApi.list)
+const loadFilters = () => load(filters, filterApi.list)
 
 function loadAll() {
-  return Promise.all([loadLevels(), loadLeaders()])
+  return Promise.all([loadLevels(), loadLeaders(), loadParticipants(), loadFilters()])
 }
 
 function messageOf(error: unknown) {
@@ -83,11 +90,23 @@ function messageOf(error: unknown) {
 // ---- lookups --------------------------------------------------------------
 
 const levelName = (id: string) => levels.items.find((level) => level.id === id)?.name ?? '–'
-const leaderCountByLevel = computed(() => {
+function countByLevel(items: { LevelId: string }[]) {
   const counts = new Map<string, number>()
-  leaders.items.forEach((leader) => counts.set(leader.LevelId, (counts.get(leader.LevelId) ?? 0) + 1))
+  items.forEach((item) => counts.set(item.LevelId, (counts.get(item.LevelId) ?? 0) + 1))
   return counts
-})
+}
+const leaderCountByLevel = computed(() => countByLevel(leaders.items))
+const participantCountByLevel = computed(() => countByLevel(participants.items))
+
+/** Why a level can't be deleted, or '' if nothing we know of uses it (activities are checked by the backend). */
+function levelInUseReason(level: Level) {
+  const parts: string[] = []
+  const participantCount = participantCountByLevel.value.get(level.id) ?? 0
+  const leaderCount = leaderCountByLevel.value.get(level.id) ?? 0
+  if (participantCount) parts.push(`${participantCount} Teilnehmende`)
+  if (leaderCount) parts.push(`${leaderCount} Leitende`)
+  return parts.length ? `Wird noch von ${parts.join(' und ')} verwendet.` : ''
+}
 
 const leaderSearch = ref('')
 const filteredLeaders = computed(() => {
@@ -123,14 +142,60 @@ async function runAction(id: string, action: () => Promise<unknown>, success: st
 function deleteLevel(level: Level) {
   if (!confirm(`Stufe „${level.name}“ wirklich löschen?`)) return
   runAction(level.id, async () => {
-    await levelApi.remove(level.id)
+    try {
+      await levelApi.remove(level.id)
+    } catch (error) {
+      // Backend answers 409 while participants, leaders or activities still use the level.
+      if (error instanceof ApiError && error.status === 409) {
+        throw new Error(
+          `Stufe „${level.name}“ wird noch verwendet (von Teilnehmenden, Leitenden oder Aktivitäten) ` +
+            'und kann nicht gelöscht werden. Weisen Sie diese zuerst einer anderen Stufe zu.',
+        )
+      }
+      throw error
+    }
     await loadLevels()
   }, `Stufe „${level.name}“ wurde gelöscht.`)
 }
 
+function deleteFilter(filter: Filter) {
+  if (!confirm(`Filter „${filter.name}“ wirklich löschen? Die Zuordnungen der Teilnehmenden werden ebenfalls entfernt.`)) return
+  runAction(filter.id, async () => {
+    await filterApi.remove(filter.id)
+    await loadFilters()
+  }, `Filter „${filter.name}“ wurde gelöscht.`)
+}
+
+const sortedFilters = computed(() =>
+  [...filters.items].sort((a, b) => a.name.localeCompare(b.name)),
+)
+
+// ---- filter modal -----------------------------------------------------------
+
+/** `null` = closed, `{}` = create, `{ filter }` = edit. */
+const filterModal = ref<{ filter?: Filter } | null>(null)
+
+function openFilterModal(filter?: Filter) {
+  actionError.value = ''
+  actionSuccess.value = ''
+  filterModal.value = { filter }
+}
+
+async function onFilterSaved(message: string) {
+  filterModal.value = null
+  actionSuccess.value = message
+  await loadFilters()
+}
+
 function deleteLeader(leader: Leader) {
   const name = `${leader.name} ${leader.lastName}`
-  if (!confirm(`${name} wirklich löschen? Das zugehörige Benutzerkonto wird ebenfalls entfernt.`)) return
+  if (
+    !confirm(
+      `${name} wirklich löschen?\n\n` +
+        'Das Benutzerkonto wird entfernt, die Person kann sich nicht mehr anmelden. ' +
+        'Aktivitäten, die sie geleitet hat, bleiben erhalten.',
+    )
+  ) return
   runAction(leader.id, async () => {
     await leaderApi.remove(leader.id)
     await loadLeaders()
@@ -150,7 +215,6 @@ const leaderForm = reactive({
   scoutsName: '',
   email: '',
   LevelId: '',
-  password: '',
   role: 'USER' as Role,
 })
 /** Role when the leader modal was opened, to only send `role` if it changed. */
@@ -187,7 +251,6 @@ function openModal(next: Modal) {
       scoutsName: next.leader?.scoutsName ?? '',
       email: next.leader?.email ?? '',
       LevelId: next.leader?.LevelId ?? '',
-      password: '',
       role,
     })
   }
@@ -217,7 +280,7 @@ async function submitModal() {
       }
       await loadLevels()
     } else {
-      const { password, role, ...payload } = leaderForm
+      const { role, ...payload } = leaderForm
       const roleLabel = role === 'ADMIN' ? 'Admin' : 'Benutzer'
       if (current.leader) {
         const roleChanged = !editingSelf.value && role !== initialLeaderRole.value
@@ -226,8 +289,9 @@ async function submitModal() {
           ? `${payload.name} ${payload.lastName} wurde gespeichert und ist jetzt ${roleLabel}. Die Rolle gilt ab der nächsten Anmeldung.`
           : `${payload.name} ${payload.lastName} wurde gespeichert.`
       } else {
-        await leaderApi.create({ ...payload, password, role })
-        success = `${payload.name} ${payload.lastName} wurde als ${roleLabel} erstellt. Anmeldung mit ${payload.email}.`
+        await leaderApi.create({ ...payload, role })
+        success = `${payload.name} ${payload.lastName} wurde als ${roleLabel} erstellt. ` +
+          `Eine Einladung zum Festlegen des Passworts wurde an ${payload.email} gesendet.`
       }
       await loadLeaders()
     }
@@ -254,31 +318,31 @@ loadAll()
       <button type="button" class="back-button" @click="goBack">← Zurück</button>
       <p class="eyebrow">Administration</p>
       <h1>Admin-Bereich</h1>
-      <p class="dashboard-intro">Leitende und Stufen verwalten.</p>
+      <p class="dashboard-intro">Leitende, Stufen und Filter verwalten.</p>
     </header>
 
-    <nav class="admin-tabs" role="tablist" aria-label="Admin-Bereiche">
+    <nav class="page-tabs" role="tablist" aria-label="Admin-Bereiche">
       <button
         v-for="tab in tabs"
         :key="tab.id"
         type="button"
         role="tab"
-        class="admin-tab"
+        class="page-tab"
         :class="{ active: activeTab === tab.id }"
         :aria-selected="activeTab === tab.id"
         @click="selectTab(tab.id)"
       >
         {{ tab.label }}
-        <span class="admin-tab-count">
-          {{ tab.id === 'leaders' ? leaders.items.length : levels.items.length }}
+        <span class="tab-count">
+          {{ { leaders: leaders.items.length, levels: levels.items.length, filters: filters.items.length }[tab.id] }}
         </span>
       </button>
     </nav>
 
-    <p v-if="actionError" class="dashboard-status dashboard-error admin-message" role="alert">
+    <p v-if="actionError" class="dashboard-status dashboard-error page-message" role="alert">
       {{ actionError }}
     </p>
-    <p v-else-if="actionSuccess" class="dashboard-status admin-message admin-success" role="status">
+    <p v-else-if="actionSuccess" class="dashboard-status page-message page-success" role="status">
       {{ actionSuccess }}
     </p>
 
@@ -290,10 +354,10 @@ loadAll()
           Neu
         </button>
       </div>
-      <input v-if="leaders.items.length" v-model="leaderSearch" class="admin-search" type="search" placeholder="Leitende suchen …" />
+      <input v-if="leaders.items.length" v-model="leaderSearch" class="list-search" type="search" placeholder="Leitende suchen …" />
 
       <div v-if="leaders.loading" class="group-empty" role="status">Leitende werden geladen …</div>
-      <div v-else-if="leaders.error" class="admin-resource-error" :class="{ pending: leaders.notImplemented }">
+      <div v-else-if="leaders.error" class="resource-error" :class="{ pending: leaders.notImplemented }">
         <p>{{ leaders.notImplemented ? 'Die Liste der Leitenden ist im Backend noch nicht verfügbar (GET /leader).' : leaders.error }}</p>
         <button type="button" class="secondary-button" @click="loadLeaders">Erneut laden</button>
       </div>
@@ -302,13 +366,13 @@ loadAll()
           <div class="user-item-content">
             <strong>
               {{leader.scoutsName}}
-              <span class="admin-badge">{{ levelName(leader.LevelId) }}</span>
-              <span v-if="leader.role === 'ADMIN'" class="admin-badge admin-badge-admin">Admin</span>
-              <span v-if="leader.id === currentLeaderId" class="admin-badge admin-badge-muted">Du</span>
+              <span class="badge">{{ levelName(leader.LevelId) }}</span>
+              <span v-if="leader.role === 'ADMIN'" class="badge badge-accent">Admin</span>
+              <span v-if="leader.id === currentLeaderId" class="badge badge-muted">Du</span>
             </strong>
             <span>{{ leader.name }} {{leader.lastName}} · {{ leader.email }}</span>
           </div>
-          <div class="admin-actions">
+          <div class="item-actions">
             <button type="button" class="secondary-button user-edit-button" :disabled="busyId === leader.id" @click="openModal({ kind: 'leader', leader })">
               Bearbeiten
             </button>
@@ -321,18 +385,18 @@ loadAll()
           {{ leaderSearch ? 'Keine passenden Leitenden gefunden.' : 'Keine Leitenden vorhanden.' }}
         </p>
       </div>
-      <p v-if="!levels.loading && !levels.items.length" class="admin-hint">Erstellen Sie zuerst eine Stufe, bevor Sie Leitende hinzufügen.</p>
+      <p v-if="!levels.loading && !levels.items.length" class="form-hint">Erstellen Sie zuerst eine Stufe, bevor Sie Leitende hinzufügen.</p>
     </section>
 
     <!-- Levels -->
-    <section v-else class="user-panel">
+    <section v-else-if="activeTab === 'levels'" class="user-panel">
       <div class="user-panel-header">
         <h2>Stufen</h2>
         <button type="button" class="primary-button" @click="openModal({ kind: 'level' })">Neu</button>
       </div>
 
       <div v-if="levels.loading" class="group-empty" role="status">Stufen werden geladen …</div>
-      <div v-else-if="levels.error" class="admin-resource-error">
+      <div v-else-if="levels.error" class="resource-error">
         <p>{{ levels.error }}</p>
         <button type="button" class="secondary-button" @click="loadLevels">Erneut laden</button>
       </div>
@@ -340,13 +404,23 @@ loadAll()
         <div v-for="level in levels.items" :key="level.id" class="user-item">
           <div class="user-item-content">
             <strong>{{ level.name }}</strong>
-            <span v-if="!leaders.error">{{ leaderCountByLevel.get(level.id) ?? 0 }} Leitende</span>
+            <span>
+              <template v-if="!participants.error">{{ participantCountByLevel.get(level.id) ?? 0 }} Teilnehmende</template>
+              <template v-if="!participants.error && !leaders.error"> · </template>
+              <template v-if="!leaders.error">{{ leaderCountByLevel.get(level.id) ?? 0 }} Leitende</template>
+            </span>
           </div>
-          <div class="admin-actions">
+          <div class="item-actions">
             <button type="button" class="secondary-button user-edit-button" :disabled="busyId === level.id" @click="openModal({ kind: 'level', level })">
               Umbenennen
             </button>
-            <button type="button" class="secondary-button user-edit-button danger" :disabled="busyId === level.id" @click="deleteLevel(level)">
+            <button
+              type="button"
+              class="secondary-button user-edit-button danger"
+              :disabled="busyId === level.id || !!levelInUseReason(level)"
+              :title="levelInUseReason(level) || undefined"
+              @click="deleteLevel(level)"
+            >
               Löschen
             </button>
           </div>
@@ -354,6 +428,65 @@ loadAll()
         <p v-if="!levels.items.length" class="group-empty">Keine Stufen vorhanden.</p>
       </div>
     </section>
+
+    <!-- Filters -->
+    <section v-else class="user-panel">
+      <div class="user-panel-header">
+        <h2>Filter</h2>
+        <button
+          type="button"
+          class="primary-button"
+          :disabled="participants.loading || !!participants.error"
+          @click="openFilterModal()"
+        >
+          Neu
+        </button>
+      </div>
+      <div v-if="filters.loading" class="group-empty" role="status">Filter werden geladen …</div>
+      <div v-else-if="filters.error" class="resource-error">
+        <p>{{ filters.error }}</p>
+        <button type="button" class="secondary-button" @click="loadFilters">Erneut laden</button>
+      </div>
+      <div v-else class="user-list">
+        <div v-for="filter in sortedFilters" :key="filter.id" class="user-item">
+          <div class="user-item-content">
+            <strong>{{ filter.name }}</strong>
+          </div>
+          <div class="item-actions">
+            <button
+              type="button"
+              class="secondary-button user-edit-button"
+              :disabled="busyId === filter.id || participants.loading || !!participants.error"
+              @click="openFilterModal(filter)"
+            >
+              Bearbeiten
+            </button>
+            <button
+              type="button"
+              class="secondary-button user-edit-button danger"
+              :disabled="busyId === filter.id"
+              @click="deleteFilter(filter)"
+            >
+              {{ busyId === filter.id ? 'Wird gelöscht …' : 'Löschen' }}
+            </button>
+          </div>
+        </div>
+        <p v-if="!filters.items.length" class="group-empty">Keine Filter vorhanden.</p>
+      </div>
+      <div v-if="participants.error" class="resource-error">
+        <p>Teilnehmende konnten nicht geladen werden: {{ participants.error }}</p>
+        <button type="button" class="secondary-button" @click="loadParticipants">Erneut laden</button>
+      </div>
+    </section>
+
+    <FilterEditModal
+      v-if="filterModal"
+      :filter="filterModal.filter"
+      :participants="participants.items"
+      :levels="levels.items"
+      @saved="onFilterSaved"
+      @close="filterModal = null"
+    />
 
     <!-- Modal -->
     <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
@@ -383,13 +516,12 @@ loadAll()
               <select v-model="leaderForm.role" required :disabled="editingSelf">
                 <option v-for="option in roleOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
-              <small v-if="editingSelf" class="admin-hint">Sie können Ihre eigene Rolle nicht ändern.</small>
-              <small v-else-if="leaderForm.role === 'ADMIN'" class="admin-hint">Admins können Leitende und Stufen verwalten.</small>
+              <small v-if="editingSelf" class="form-hint">Sie können Ihre eigene Rolle nicht ändern.</small>
+              <small v-else-if="leaderForm.role === 'ADMIN'" class="form-hint">Admins können Leitende und Stufen verwalten.</small>
             </label>
-            <label v-if="!modal.leader">Passwort
-              <input v-model="leaderForm.password" required type="password" :minlength="MIN_PASSWORD_LENGTH" autocomplete="new-password" />
-              <small class="admin-hint">Mindestens {{ MIN_PASSWORD_LENGTH }} Zeichen. Die Anmeldung erfolgt mit der E-Mail-Adresse.</small>
-            </label>
+            <p v-if="!modal.leader" class="form-hint">
+              Die Person erhält eine E-Mail mit einem Link, um ihr Passwort festzulegen. Die Anmeldung erfolgt mit der E-Mail-Adresse.
+            </p>
           </template>
 
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
@@ -404,135 +536,3 @@ loadAll()
     </div>
   </main>
 </template>
-
-<style scoped>
-.admin-tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.admin-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.7rem 1rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.admin-tab:hover {
-  color: var(--brand-dark);
-}
-
-.admin-tab.active {
-  border-bottom-color: var(--brand);
-  color: var(--brand);
-}
-
-.admin-tab-count {
-  min-width: 1.5rem;
-  padding: 0.05rem 0.45rem;
-  border-radius: 999px;
-  background: var(--background);
-  font-size: 0.8rem;
-  text-align: center;
-}
-
-.admin-message {
-  margin-bottom: 1.25rem;
-}
-
-.admin-success {
-  border-color: var(--brand);
-  color: var(--brand-dark);
-}
-
-.admin-search {
-  width: 100%;
-  margin-top: 1rem;
-}
-
-.admin-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.admin-badge {
-  display: inline-block;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  vertical-align: middle;
-}
-
-.admin-badge-admin {
-  border-color: var(--brand);
-  background: var(--brand);
-  color: #fff;
-}
-
-.admin-badge-muted {
-  border-style: dashed;
-}
-
-.admin-resource-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1rem;
-  padding: 1rem;
-  border: 1px solid #f1c4c4;
-  border-radius: 0.7rem;
-  background: #fff5f5;
-  color: #9b2c2c;
-}
-
-.admin-resource-error.pending {
-  border-color: var(--border);
-  border-style: dashed;
-  background: var(--background);
-  color: var(--muted);
-}
-
-.admin-hint {
-  display: block;
-  margin-top: 0.75rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 400;
-}
-
-.danger {
-  color: #b42318;
-}
-
-.danger:hover:not(:disabled) {
-  border-color: #b42318;
-}
-
-@media (max-width: 640px) {
-  .user-item {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .admin-actions {
-    justify-content: flex-start;
-  }
-}
-</style>

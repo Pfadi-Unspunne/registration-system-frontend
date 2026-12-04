@@ -50,6 +50,14 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'Registrierung' },
   },
   {
+    // Invite link from the email. Public, and deliberately not guestOnly so it also works while logged in.
+    path: '/signup/:token',
+    name: 'signup',
+    component: () => import('./views/SignupView.vue'),
+    props: true,
+    meta: { title: 'Passwort festlegen' },
+  },
+  {
     path: '/index.html',
     redirect: '/',
   },
