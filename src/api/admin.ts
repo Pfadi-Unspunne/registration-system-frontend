@@ -16,14 +16,16 @@ export { ApiError } from './client'
  *
  *   Leader
  *     GET    /leader                    ✅ exists   -> Leader[] (should include `role` of the linked account)
- *     POST   /leader                    ✅ exists   CreateLeaderPayload (also creates the account, username = email, role defaults to USER)
+ *     POST   /leader                    ✅ exists   CreateLeaderPayload (also creates the account without a password,
+ *                                                 username = email, role defaults to USER, and emails an invite link
+ *                                                 to /signup/:token; the password is then set via POST /user)
  *     PATCH  /leader/:id                ✅ exists   UpdateLeaderPayload (`role` updates the linked account)
  *     DELETE /leader/:id                ❌ todo     (should also delete the linked account)
  *
  * All endpoints are expected to be guarded with `@UseGuards(AuthGuard, AdminGuard)`.
  */
 
-/** Backend enforces `@MinLength(13)` on leader passwords. */
+/** Backend enforces `@MinLength(13)` on passwords (set on the /signup page). */
 export const MIN_PASSWORD_LENGTH = 13
 
 export interface Level {
@@ -48,12 +50,11 @@ export interface CreateLeaderPayload {
   scoutsName: string
   email: string
   LevelId: string
-  password: string
   role?: Role
 }
 
 /** All fields optional; only the ones sent are changed. */
-export type UpdateLeaderPayload = Partial<Omit<CreateLeaderPayload, 'password'>>
+export type UpdateLeaderPayload = Partial<CreateLeaderPayload>
 
 export const levelApi = {
   list: () => request<Level[]>('/level'),

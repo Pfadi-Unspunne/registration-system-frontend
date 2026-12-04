@@ -6,7 +6,6 @@ import {
   ApiError,
   leaderApi,
   levelApi,
-  MIN_PASSWORD_LENGTH,
   type Leader,
   type Level,
 } from '../api/admin'
@@ -210,7 +209,6 @@ const leaderForm = reactive({
   scoutsName: '',
   email: '',
   LevelId: '',
-  password: '',
   role: 'USER' as Role,
 })
 /** Role when the leader modal was opened, to only send `role` if it changed. */
@@ -247,7 +245,6 @@ function openModal(next: Modal) {
       scoutsName: next.leader?.scoutsName ?? '',
       email: next.leader?.email ?? '',
       LevelId: next.leader?.LevelId ?? '',
-      password: '',
       role,
     })
   }
@@ -277,7 +274,7 @@ async function submitModal() {
       }
       await loadLevels()
     } else {
-      const { password, role, ...payload } = leaderForm
+      const { role, ...payload } = leaderForm
       const roleLabel = role === 'ADMIN' ? 'Admin' : 'Benutzer'
       if (current.leader) {
         const roleChanged = !editingSelf.value && role !== initialLeaderRole.value
@@ -286,8 +283,9 @@ async function submitModal() {
           ? `${payload.name} ${payload.lastName} wurde gespeichert und ist jetzt ${roleLabel}. Die Rolle gilt ab der nächsten Anmeldung.`
           : `${payload.name} ${payload.lastName} wurde gespeichert.`
       } else {
-        await leaderApi.create({ ...payload, password, role })
-        success = `${payload.name} ${payload.lastName} wurde als ${roleLabel} erstellt. Anmeldung mit ${payload.email}.`
+        await leaderApi.create({ ...payload, role })
+        success = `${payload.name} ${payload.lastName} wurde als ${roleLabel} erstellt. ` +
+          `Eine Einladung zum Festlegen des Passworts wurde an ${payload.email} gesendet.`
       }
       await loadLeaders()
     }
@@ -515,10 +513,9 @@ loadAll()
               <small v-if="editingSelf" class="form-hint">Sie können Ihre eigene Rolle nicht ändern.</small>
               <small v-else-if="leaderForm.role === 'ADMIN'" class="form-hint">Admins können Leitende und Stufen verwalten.</small>
             </label>
-            <label v-if="!modal.leader">Passwort
-              <input v-model="leaderForm.password" required type="password" :minlength="MIN_PASSWORD_LENGTH" autocomplete="new-password" />
-              <small class="form-hint">Mindestens {{ MIN_PASSWORD_LENGTH }} Zeichen. Die Anmeldung erfolgt mit der E-Mail-Adresse.</small>
-            </label>
+            <p v-if="!modal.leader" class="form-hint">
+              Die Person erhält eine E-Mail mit einem Link, um ihr Passwort festzulegen. Die Anmeldung erfolgt mit der E-Mail-Adresse.
+            </p>
           </template>
 
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
