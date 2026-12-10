@@ -33,9 +33,6 @@ interface Parent {
 }
 
 interface RegistrationLink {
-  id: string
-  createdAt: string
-  updatedAt: string
   activity: Activity
   parent: Parent
   participands: Participant[]
@@ -140,7 +137,7 @@ async function loadRegistrationLink() {
 }
 
 async function setParticipantRegistration(participantId: string, register: boolean) {
-  if (!registrationLink.value || registeringParticipantId.value) {
+  if (!registrationLink.value || !registrationId || registeringParticipantId.value) {
     return false
   }
 
@@ -154,7 +151,7 @@ async function setParticipantRegistration(participantId: string, register: boole
       body: JSON.stringify({
         activityId: registrationLink.value.activity.id,
         participandId: participantId,
-        registrationLink: registrationLink.value.id,
+        registrationLink: registrationId,
         register,
       }),
     })
@@ -272,9 +269,6 @@ onMounted(loadRegistrationLink)
           <summary>Details zum Registrierungslink</summary>
           <dl>
             <div><dt>Elternteil</dt><dd>{{ registrationLink.parent.name }} {{ registrationLink.parent.lastName }}</dd></div>
-            <div><dt>Link-Nummer</dt><dd>{{ registrationLink.id }}</dd></div>
-            <div><dt>Erstellt</dt><dd>{{ formatDate(registrationLink.createdAt) }}</dd></div>
-            <div><dt>Aktualisiert</dt><dd>{{ formatDate(registrationLink.updatedAt) }}</dd></div>
           </dl>
         </details>
       </template>
