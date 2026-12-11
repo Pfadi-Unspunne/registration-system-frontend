@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { fetchWithAuth, getAuthData, isAdmin } from "../auth";
 
@@ -400,8 +400,26 @@ async function createActivity() {
   }
 }
 
+const dashboardGrid = ref<HTMLElement | null>(null);
+
+function scrollPanelIntoView() {
+  const panel = dashboardGrid.value;
+  if (panel && panel.getBoundingClientRect().top < 0) {
+    panel.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+}
+
+function closeActivity() {
+  selectedActivity.value = null;
+  participants.value = [];
+  participantsError.value = "";
+  participantsLoading.value = false;
+  nextTick(scrollPanelIntoView);
+}
+
 async function selectActivity(activity: Activity) {
   selectedActivity.value = activity;
+  nextTick(scrollPanelIntoView);
   expandedGroups.value = { registered: false, unregistered: false, comments: false };
   participants.value = [];
   participantsError.value = "";
@@ -414,14 +432,16 @@ async function selectActivity(activity: Activity) {
     if (!response.ok) {
       throw new Error("Die Teilnehmenden konnten nicht geladen werden.");
     }
-    participants.value = (await response.json()) as Participant[];
+    const loaded = (await response.json()) as Participant[];
+    if (selectedActivity.value?.id === activity.id) participants.value = loaded;
   } catch (error) {
+    if (selectedActivity.value?.id !== activity.id) return;
     participantsError.value =
       error instanceof Error
         ? error.message
         : "Die Teilnehmenden konnten nicht geladen werden.";
   } finally {
-    participantsLoading.value = false;
+    if (selectedActivity.value?.id === activity.id) participantsLoading.value = false;
   }
 }
 
@@ -473,7 +493,7 @@ loadFilters();
       Keine aktiven Aktivitäten vorhanden.
     </div>
 
-    <div v-else class="dashboard-grid">
+    <div v-else ref="dashboardGrid" class="dashboard-grid" :class="{ 'has-selection': selectedActivity }">
       <section class="activity-panel" aria-labelledby="activity-list-title">
         <h2 id="activity-list-title">Aktive Aktivitäten</h2>
         <div class="activity-list">
@@ -490,6 +510,9 @@ loadFilters();
 
       <section class="participant-panel" aria-labelledby="participant-list-title">
         <template v-if="selectedActivity">
+          <button type="button" class="panel-back-button" @click="closeActivity">
+            <span aria-hidden="true">←</span> Alle Aktivitäten
+          </button>
           <div class="panel-heading">
             <div>
               <p class="summary-label">Ausgewählte Aktivität</p>
