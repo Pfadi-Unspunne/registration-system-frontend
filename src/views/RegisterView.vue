@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 interface Participant {
   id: string
@@ -36,6 +36,7 @@ interface RegistrationLink {
   activity: Activity
   parent: Parent
   participands: Participant[]
+  comment?: string | null
 }
 
 const registrationLink = ref<RegistrationLink | null>(null)
@@ -44,6 +45,13 @@ const errorMessage = ref('')
 const registeringParticipantId = ref('')
 const participantRegistrationStates = ref<Record<string, boolean | null>>({})
 const participantErrors = ref<Record<string, string>>({})
+/** Matches the backend column (VARCHAR(191)). */
+const COMMENT_MAX_LENGTH = 191
+/** One comment per parent and activity; it is stored on every child's registration. */
+const comment = ref('')
+const savedComment = ref('')
+const savingComment = ref(false)
+const commentChanged = computed(() => comment.value.trim() !== savedComment.value)
 const statusMessage = ref('')
 const statusType = ref<'success' | 'error'>('success')
 const statusAnimated = ref(false)
@@ -106,6 +114,8 @@ async function loadRegistrationLink() {
     registrationLink.value.participands.forEach((participant) => {
       participantRegistrationStates.value[participant.id] = participant.registered ?? null
     })
+    savedComment.value = registrationLink.value.comment ?? ''
+    comment.value = savedComment.value
 
     let automaticallyRegistered = 0
     for (const participant of registrationLink.value.participands) {
@@ -136,6 +146,27 @@ async function loadRegistrationLink() {
   }
 }
 
+/** `comment` left out keeps the stored comment unchanged. */
+function patchRegistration(
+  activityId: string,
+  token: string,
+  participantId: string,
+  register: boolean,
+  comment?: string,
+) {
+  return fetch(`${apiBaseUrl}/registration-link/`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      activityId,
+      participandId: participantId,
+      registrationToken: token,
+      register,
+      comment,
+    }),
+  })
+}
+
 async function setParticipantRegistration(participantId: string, register: boolean) {
   if (!registrationLink.value || !registrationId || registeringParticipantId.value) {
     return false
@@ -145,16 +176,12 @@ async function setParticipantRegistration(participantId: string, register: boole
   participantErrors.value[participantId] = ''
 
   try {
-    const response = await fetch(`${apiBaseUrl}/registration-link/`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        activityId: registrationLink.value.activity.id,
-        participandId: participantId,
-        registrationLink: registrationId,
-        register,
-      }),
-    })
+    const response = await patchRegistration(
+      registrationLink.value.activity.id,
+      registrationId,
+      participantId,
+      register,
+    )
 
     if (!response.ok) {
       throw new Error('Die Anmeldung konnte nicht gespeichert werden.')
@@ -174,6 +201,47 @@ async function setParticipantRegistration(participantId: string, register: boole
     return false
   } finally {
     registeringParticipantId.value = ''
+  }
+}
+
+async function saveComment() {
+  if (!registrationLink.value || !registrationId || savingComment.value) return
+
+  const activityId = registrationLink.value.activity.id
+  const text = comment.value.trim()
+  savingComment.value = true
+
+  try {
+    const responses = await Promise.all(
+      registrationLink.value.participands.map((participant) =>
+        patchRegistration(
+          activityId,
+          registrationId,
+          participant.id,
+          participantRegistrationStates.value[participant.id] ?? true,
+          text,
+        ),
+      ),
+    )
+
+    if (responses.some((response) => !response.ok)) {
+      throw new Error('Die Bemerkung konnte nicht gespeichert werden.')
+    }
+
+    savedComment.value = text
+    comment.value = text
+    showStatus(text ? 'Bemerkung gespeichert.' : 'Bemerkung entfernt.')
+  } catch (error) {
+    showStatus(
+      error instanceof TypeError
+        ? 'Der Server ist momentan nicht erreichbar.'
+        : error instanceof Error
+          ? error.message
+          : 'Die Bemerkung konnte nicht gespeichert werden.',
+      'error',
+    )
+  } finally {
+    savingComment.value = false
   }
 }
 
@@ -264,6 +332,36 @@ onMounted(loadRegistrationLink)
           </div>
           <p v-else class="empty-message">Für diesen Link sind keine Teilnehmenden hinterlegt.</p>
         </div>
+
+        <form
+          v-if="registrationLink.participands.length"
+          class="comment-section"
+          @submit.prevent="saveComment"
+        >
+          <div>
+            <h2 id="registration-comment-title">Bemerkung</h2>
+            <p id="registration-comment-hint" class="comment-hint">
+              Optional, z. B. Allergien, späteres Eintreffen oder Fragen an die Leitung.
+              <template v-if="registrationLink.participands.length > 1">
+                Die Bemerkung gilt für alle Ihre Kinder.
+              </template>
+            </p>
+          </div>
+          <textarea
+            v-model="comment"
+            aria-labelledby="registration-comment-title"
+            aria-describedby="registration-comment-hint"
+            rows="3"
+            :maxlength="COMMENT_MAX_LENGTH"
+            :disabled="savingComment"
+          ></textarea>
+          <div class="comment-actions">
+            <span class="comment-counter">{{ comment.length }}/{{ COMMENT_MAX_LENGTH }}</span>
+            <button type="submit" class="primary-button" :disabled="savingComment || !commentChanged">
+              {{ savingComment ? 'Wird gespeichert …' : 'Bemerkung speichern' }}
+            </button>
+          </div>
+        </form>
 
         <details class="technical-details">
           <summary>Details zum Registrierungslink</summary>

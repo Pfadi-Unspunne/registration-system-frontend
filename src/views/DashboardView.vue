@@ -22,6 +22,12 @@ interface Participant {
   scoutsName: string;
   email: string;
   registered?: boolean | null;
+  comment?: string | null;
+}
+
+interface ParticipantComment {
+  text: string;
+  participants: Participant[];
 }
 
 interface Level {
@@ -116,11 +122,37 @@ watch(
   },
 );
 
+type ParticipantGroup = "registered" | "unregistered" | "comments";
+
+const expandedGroups = ref<Record<ParticipantGroup, boolean>>({
+  registered: false,
+  unregistered: false,
+  comments: false,
+});
+
+function toggleGroup(group: ParticipantGroup) {
+  expandedGroups.value[group] = !expandedGroups.value[group];
+}
+
 const registeredParticipants = () =>
   participants.value.filter((participant) => participant.registered === true);
 
 const unregisteredParticipants = () =>
   participants.value.filter((participant) => participant.registered !== true);
+
+/** Siblings share one comment; identical texts (ignoring case and spacing) are shown once. */
+const participantComments = computed<ParticipantComment[]>(() => {
+  const byText = new Map<string, ParticipantComment>();
+  for (const participant of participants.value) {
+    const text = participant.comment?.trim();
+    if (!text) continue;
+    const key = text.replace(/\s+/g, " ").toLocaleLowerCase();
+    const entry = byText.get(key);
+    if (entry) entry.participants.push(participant);
+    else byText.set(key, { text, participants: [participant] });
+  }
+  return [...byText.values()];
+});
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -370,6 +402,7 @@ async function createActivity() {
 
 async function selectActivity(activity: Activity) {
   selectedActivity.value = activity;
+  expandedGroups.value = { registered: false, unregistered: false, comments: false };
   participants.value = [];
   participantsError.value = "";
   participantsLoading.value = true;
@@ -462,7 +495,7 @@ loadFilters();
               <p class="summary-label">Ausgewählte Aktivität</p>
               <h2 id="participant-list-title">{{ selectedActivity.name }}</h2>
             </div>
-            <span class="participant-count">{{ registeredParticipants().length }} registriert</span>
+            <span class="participant-count">{{ registeredParticipants().length }} angemeldet</span>
           </div>
           <p class="activity-description">{{ selectedActivity.description }}</p>
 
@@ -473,54 +506,98 @@ loadFilters();
             {{ participantsError }}
           </div>
           <div v-else-if="!participants.length" class="panel-status">
-            Keine Teilnehmenden registriert.
+            Keine Teilnehmenden angemeldet.
           </div>
           <div v-else class="participant-groups">
             <section class="participant-group">
-              <div class="group-heading">
-                <h3>Registriert</h3>
-                <span>{{ registeredParticipants().length }}</span>
-              </div>
-              <div v-if="registeredParticipants().length" class="participant-table">
-                <div v-for="participant in registeredParticipants()" :key="participant.id"
-                  class="dashboard-participant">
-                  <div class="avatar" aria-hidden="true">
-                    {{ participant.name.charAt(0)
-                    }}{{ participant.lastName.charAt(0) }}
-                  </div>
-                  <div>
-                    <strong>{{ participant.name }} {{ participant.lastName }}</strong>
-                    <span>{{ participant.scoutsName }}</span>
+              <h3 class="group-heading">
+                <button type="button" class="group-toggle" :aria-expanded="expandedGroups.registered"
+                  aria-controls="group-registered" @click="toggleGroup('registered')">
+                  <span class="group-title">
+                    <span class="group-chevron" :class="{ open: expandedGroups.registered }" aria-hidden="true">▸</span>
+                    Angemeldet
+                  </span>
+                  <span class="group-count">{{ registeredParticipants().length }}</span>
+                </button>
+              </h3>
+              <template v-if="expandedGroups.registered">
+                <div v-if="registeredParticipants().length" id="group-registered" class="participant-table">
+                  <div v-for="participant in registeredParticipants()" :key="participant.id"
+                    class="dashboard-participant">
+                    <div class="avatar" aria-hidden="true">
+                      {{ participant.name.charAt(0)
+                      }}{{ participant.lastName.charAt(0) }}
+                    </div>
+                    <div>
+                      <strong>{{ participant.name }} {{ participant.lastName }}</strong>
+                      <span>{{ participant.scoutsName }}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <p v-else class="group-empty">Noch niemand registriert.</p>
+                <p v-else id="group-registered" class="group-empty">Noch niemand angemeldet.</p>
+              </template>
             </section>
 
             <div class="participant-divider" role="separator"></div>
 
             <section class="participant-group">
-              <div class="group-heading">
-                <h3>Noch nicht registriert</h3>
-                <span>{{ unregisteredParticipants().length }}</span>
-              </div>
-              <div v-if="unregisteredParticipants().length" class="participant-table">
-                <div v-for="participant in unregisteredParticipants()" :key="participant.id"
-                  class="dashboard-participant">
-                  <div class="avatar muted-avatar" aria-hidden="true">
-                    {{ participant.name.charAt(0)
-                    }}{{ participant.lastName.charAt(0) }}
-                  </div>
-                  <div>
-                    <strong>{{ participant.name }} {{ participant.lastName }}</strong>
-                    <span>{{ participant.scoutsName }}</span>
+              <h3 class="group-heading">
+                <button type="button" class="group-toggle" :aria-expanded="expandedGroups.unregistered"
+                  aria-controls="group-unregistered" @click="toggleGroup('unregistered')">
+                  <span class="group-title">
+                    <span class="group-chevron" :class="{ open: expandedGroups.unregistered }" aria-hidden="true">▸</span>
+                    Noch nicht angemeldet
+                  </span>
+                  <span class="group-count">{{ unregisteredParticipants().length }}</span>
+                </button>
+              </h3>
+              <template v-if="expandedGroups.unregistered">
+                <div v-if="unregisteredParticipants().length" id="group-unregistered" class="participant-table">
+                  <div v-for="participant in unregisteredParticipants()" :key="participant.id"
+                    class="dashboard-participant">
+                    <div class="avatar muted-avatar" aria-hidden="true">
+                      {{ participant.name.charAt(0)
+                      }}{{ participant.lastName.charAt(0) }}
+                    </div>
+                    <div>
+                      <strong>{{ participant.name }} {{ participant.lastName }}</strong>
+                      <span>{{ participant.scoutsName }}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <p v-else class="group-empty">
-                Alle Teilnehmenden sind registriert.
-              </p>
+                <p v-else id="group-unregistered" class="group-empty">
+                  Alle Teilnehmenden sind angemeldet.
+                </p>
+              </template>
             </section>
+
+            <template v-if="participantComments.length">
+              <div class="participant-divider" role="separator"></div>
+
+              <section class="participant-group">
+                <h3 class="group-heading">
+                  <button type="button" class="group-toggle" :aria-expanded="expandedGroups.comments"
+                    aria-controls="group-comments" @click="toggleGroup('comments')">
+                    <span class="group-title">
+                      <span class="group-chevron" :class="{ open: expandedGroups.comments }" aria-hidden="true">▸</span>
+                      Bemerkungen
+                    </span>
+                    <span class="group-count">{{ participantComments.length }}</span>
+                  </button>
+                </h3>
+                <ul v-if="expandedGroups.comments" id="group-comments" class="activity-comment-list">
+                  <li v-for="entry in participantComments" :key="entry.text" class="activity-comment">
+                    <p class="activity-comment-text">{{ entry.text }}</p>
+                    <div class="activity-comment-children" aria-label="Betrifft">
+                      <span v-for="participant in entry.participants" :key="participant.id" class="badge"
+                        :title="participant.scoutsName || undefined">
+                        {{ participant.name }} {{ participant.lastName }}
+                      </span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </template>
           </div>
         </template>
         <div v-else class="panel-placeholder">

@@ -399,16 +399,46 @@ body {
 }
 
 .group-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.group-heading h3 {
   font-size: 0.95rem;
 }
 
-.group-heading span {
+.group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-toggle:focus-visible {
+  outline: 2px solid var(--brand-dark);
+  outline-offset: 2px;
+  border-radius: 0.3rem;
+}
+
+.group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.group-chevron {
+  display: inline-block;
+  font-size: 0.8rem;
+  transition: transform 0.15s ease;
+}
+
+.group-chevron.open {
+  transform: rotate(90deg);
+}
+
+.group-count {
   min-width: 1.5rem;
   padding: 0.15rem 0.4rem;
   border-radius: 0.4rem;
@@ -778,8 +808,54 @@ h3 {
 .status-message,
 .summary,
 .participants-section,
+.comment-section,
 .technical-details {
   margin: 0 2.5rem;
+}
+
+.comment-section {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0 0 1.75rem;
+}
+
+.comment-section h2 {
+  font-size: 1.2rem;
+}
+
+.comment-hint {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.comment-section textarea {
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.comment-section textarea:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.comment-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.comment-counter {
+  color: var(--muted);
+  font-size: 0.78rem;
 }
 
 .status-message {
@@ -1253,4 +1329,39 @@ h3 {
 .member-row-content small {
   color: var(--muted);
   font-size: 0.78rem;
+}
+
+/* ---- activity comments ---- */
+
+.activity-comment-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-comment {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brand);
+  border-radius: 0.6rem;
+}
+
+.activity-comment-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.activity-comment-children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.activity-comment-children .badge {
+  margin-left: 0;
 }
