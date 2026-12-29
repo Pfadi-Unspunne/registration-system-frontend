@@ -2,6 +2,7 @@
   "name": "registration-system-frontend-poc",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
