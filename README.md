@@ -88,3 +88,7 @@ npm run dev
 ```sh
 npm run build
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
