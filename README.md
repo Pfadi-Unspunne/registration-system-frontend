@@ -1,6 +1,54 @@
-# registration-system-frontend-poc
+# Pfadi Unspunne Registration System Frontend
 
-This template should help get you started developing with Vue 3 in Vite.
+A registration system for the scout group Pfadi Unspunne. Leaders create
+activities in the leader area and parents receive an email with a personal
+registration link. Through this link they can register or unregister their
+children for the activity and leave a remark, e.g. allergies or a late
+arrival. Leaders always have an overview of who is registered and who has not
+responded yet.
+
+This repository contains the frontend, built with Vue 3 and Vite. The API is
+in [registration-system-api](https://github.com/Pfadi-Unspunne/registration-system-api).
+
+## Screenshots
+
+### Activity overview
+
+The leader area shows all active activities with the registered and not yet
+registered participants.
+
+![Activity overview](assets/activity-overview.png)
+
+### Email notification
+
+When a new activity is created, parents receive an email with the activity
+details and a personal registration link.
+
+![Email notification](assets/email.png)
+
+### Registration
+
+Parents register their children for an activity and can add a remark.
+
+| Desktop | Mobile |
+| --- | --- |
+| ![Registration desktop](assets/registration-desktop.png) | ![Registration mobile](assets/registratin-mobile.png) |
+
+## Pages
+
+| Route | Description |
+| --- | --- |
+| `/` | Activity overview and creation of new activities |
+| `/login` | Login for leaders |
+| `/users` | Management of participants and parents |
+| `/admin` | Management of leaders, levels and filters (admins only) |
+| `/register/:registrationId` | Registration page for parents |
+| `/signup/:token` | Sets the password of a newly invited leader |
+
+## Backend
+
+`VITE_BACKEND_URL` sets the URL of the API. If it is not set, the dev server
+proxies all API requests to `http://localhost:3000`.
 
 ## Recommended IDE Setup
 
